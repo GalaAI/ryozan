@@ -21,8 +21,8 @@ final class AppUITests: XCTestCase {
         web.swipeUp()
         picture("7-report")
         web.swipeUp()
-        tap("Delete my account", type: .button)
-        XCTAssert(web.staticTexts["The studio has to keep:"].waitForExistence(timeout: 20))
+        tap("Delete my account")
+        if !words("The studio has to keep").waitForExistence(timeout: 20) { stop("No deletion terms") }
         web.swipeUp()
         picture("8-delete")
         let password = web.secureTextFields.firstMatch
@@ -30,8 +30,8 @@ final class AppUITests: XCTestCase {
         password.typeText("moth-test-9")
         hideKeyboard()
         web.switches.allElementsBoundByIndex.last?.tap()
-        tap("Delete for good", type: .button)
-        XCTAssert(web.buttons["Change studio"].waitForExistence(timeout: 20), "Deleting should sign the person out")
+        tap("Delete for good")
+        if !button("Change studio").waitForExistence(timeout: 20) { stop("Deleting should sign the person out") }
         picture("9-after-delete")
     }
 
@@ -40,7 +40,7 @@ final class AppUITests: XCTestCase {
         signIn("founder@example.com")
         picture("10-home-owner")
         for (index, place) in ["Books", "Courier", "Hub"].enumerated() {
-            let tab = web.buttons[place].firstMatch
+            let tab = button(place)
             guard tab.waitForExistence(timeout: 5), tab.isHittable else { continue }
             tab.tap()
             sleep(2)
@@ -52,16 +52,16 @@ final class AppUITests: XCTestCase {
 
     private func chooseStudio() {
         // A studio kept from the last test: leave it first.
-        if web.buttons["Change studio"].waitForExistence(timeout: 6) { web.buttons["Change studio"].tap() }
+        if button("Change studio").waitForExistence(timeout: 6) { button("Change studio").tap() }
         let address = web.textFields.firstMatch
-        XCTAssert(address.waitForExistence(timeout: 60), "The studio picker never appeared")
+        if !address.waitForExistence(timeout: 60) { stop("The studio picker never appeared") }
         picture("1-find-your-studio")
         address.tap()
         address.typeText("moth\n")
-        if !web.buttons["Continue"].waitForExistence(timeout: 20) { stop("The studio was not found") }
+        if !button("Continue").waitForExistence(timeout: 20) { stop("The studio was not found") }
         picture("2-is-this-your-studio")
-        web.buttons["Continue"].tap()
-        if !web.buttons["Change studio"].waitForExistence(timeout: 30) { stop("Sign-in never appeared") }
+        button("Continue").tap()
+        if !button("Change studio").waitForExistence(timeout: 30) { stop("Sign-in never appeared") }
         sleep(3)
         picture("3-sign-in")
     }
@@ -82,21 +82,30 @@ final class AppUITests: XCTestCase {
     }
 
     private func openAppAndPrivacy() {
-        let account = web.buttons.matching(NSPredicate(format: "label IN {'Profile and settings', 'Account', 'Open account menu'}")).firstMatch
-        XCTAssert(account.waitForExistence(timeout: 20), "No account button. Buttons: \(web.buttons.allElementsBoundByIndex.map(\.label))")
+        let account = button("Profile and settings")
+        if !account.waitForExistence(timeout: 20) { stop("No account button") }
         account.tap()
-        let row = web.buttons.matching(NSPredicate(format: "label CONTAINS 'App and privacy'")).firstMatch
-        XCTAssert(row.waitForExistence(timeout: 10), "No App and privacy row")
+        let row = button("App and privacy")
+        if !row.waitForExistence(timeout: 10) { stop("No App and privacy row") }
         picture("5b-account-menu")
         row.tap()
-        XCTAssert(web.staticTexts["This phone"].waitForExistence(timeout: 15))
+        if !words("This phone").waitForExistence(timeout: 15) { stop("App and privacy did not open") }
         sleep(1)
     }
 
-    private func tap(_ label: String, type: XCUIElement.ElementType) {
-        let item = web.descendants(matching: type)[label].firstMatch
-        XCTAssert(item.waitForExistence(timeout: 15), "No \(label)")
+    private func tap(_ label: String) {
+        let item = button(label)
+        if !item.waitForExistence(timeout: 15) { stop("No \(label)") }
         item.tap()
+    }
+
+    /// The design system sets labels in capitals, and that is what the phone reads out.
+    private func button(_ label: String) -> XCUIElement {
+        web.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", label)).firstMatch
+    }
+
+    private func words(_ label: String) -> XCUIElement {
+        web.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", label)).firstMatch
     }
 
     private func hideKeyboard() {
