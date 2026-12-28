@@ -58,10 +58,10 @@ final class AppUITests: XCTestCase {
         picture("1-find-your-studio")
         address.tap()
         address.typeText("moth\n")
-        XCTAssert(web.buttons["Continue"].waitForExistence(timeout: 20), "The studio was not found")
+        if !web.buttons["Continue"].waitForExistence(timeout: 20) { stop("The studio was not found") }
         picture("2-is-this-your-studio")
         web.buttons["Continue"].tap()
-        XCTAssert(web.buttons["Change studio"].waitForExistence(timeout: 30), "Sign-in never appeared")
+        if !web.buttons["Change studio"].waitForExistence(timeout: 30) { stop("Sign-in never appeared") }
         sleep(3)
         picture("3-sign-in")
     }
@@ -102,6 +102,13 @@ final class AppUITests: XCTestCase {
     private func hideKeyboard() {
         let done = app.buttons["Done"].firstMatch
         if done.exists, done.isHittable { done.tap() }
+    }
+
+    /// Fail with a picture and the words on the screen.
+    private func stop(_ reason: String) {
+        picture("0-stopped-here")
+        let words = web.staticTexts.allElementsBoundByIndex.map(\.label) + web.buttons.allElementsBoundByIndex.map { "[\($0.label)]" }
+        XCTFail("\(reason). On screen: \(words.joined(separator: " | ")). Typed: \(web.textFields.firstMatch.exists ? String(describing: web.textFields.firstMatch.value) : "-")")
     }
 
     private func picture(_ name: String) {

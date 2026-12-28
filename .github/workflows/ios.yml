@@ -92,7 +92,7 @@ jobs:
           xcodebuild test -project mobile/ios/App/App.xcodeproj -scheme App \
             -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/dd" \
             -resultBundlePath "$RUNNER_TEMP/walk.xcresult" CODE_SIGNING_ALLOWED=NO \
-            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*App/App|Test Case|\*\* |XCTAssert" || { tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*App/App|Test Case|\*\* " || { tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
 
       - name: Build for a real iPhone, unsigned
         run: |
@@ -106,6 +106,25 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/walk.xcresult" --output-path "$RUNNER_TEMP/out" || true
           cp "$RUNNER_TEMP"/*.log "$RUNNER_TEMP/out/" || true
+
+      - name: Pictures and server log, readable without the download
+        if: always()
+        run: |
+          grep -vE "GET /health" "$RUNNER_TEMP/api.log" | tail -60 || true
+          cat "$RUNNER_TEMP/proxy.log" || true
+          cd "$RUNNER_TEMP/out"
+          python3 - <<'PY'
+          import base64, json, pathlib, subprocess
+          for test in json.loads(pathlib.Path("manifest.json").read_text()):
+              for item in test["attachments"]:
+                  name = item["suggestedHumanReadableName"].split("_0_")[0]
+                  if not (name[:1].isdigit() and item["exportedFileName"].endswith(".png")):
+                      continue
+                  subprocess.run(["sips", "-Z", "900", "-s", "format", "jpeg", "-s", "formatOptions", "55",
+                                  item["exportedFileName"], "--out", "small.jpg"], check=True, capture_output=True)
+                  data = base64.b64encode(pathlib.Path("small.jpg").read_bytes()).decode()
+                  print(f"PICTURE {name} {data}")
+          PY
 
       - uses: actions/upload-artifact@v7
         if: always()
