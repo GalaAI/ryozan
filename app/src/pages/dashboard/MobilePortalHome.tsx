@@ -17,6 +17,7 @@ import {
   quests as questsApi,
   rewards as rewardsApi,
   users as usersApi,
+  waiver as waiverApi,
   ApiError,
   type ArtistDetail,
   type Booking,
@@ -29,6 +30,7 @@ import {
   type RewardInventory,
   type User,
   type UserMembership,
+  type WaiverListItem,
 } from '../../lib/api'
 import { dynamicRoutes, ROUTES } from '../../lib/routes'
 import { isAdminRole, isArtistPlusRole } from '../../lib/roles'
@@ -42,6 +44,7 @@ import FlashManager, { type FlashStage } from './FlashManager'
 import { CourierBookingInquiryCard } from './CourierLayout'
 import BookingApprovalPanel from '../../components/courier/BookingApprovalPanel'
 import { requestedBookingSlots, formatRequestedSlot, isApprovableStatus, canApproveBooking } from '../../lib/format'
+import { dayName, lastWords, nextSession, requestsToAnswer, unreadThreads } from '../../lib/homeDeck'
 import AgentEvolutionStudio from '../../components/AgentEvolutionStudio'
 import { BRAND } from '../../lib/brand'
 
@@ -99,7 +102,8 @@ interface GenesisProfile {
 interface MobilePortalHomeProps {
   role: PortalRole
   bookings: Booking[]
-  unreadCount: number
+  conversations: Conversation[]
+  messagesFailed: boolean
   loading: boolean
   loadError: boolean
 }
@@ -2446,7 +2450,7 @@ function PortalViewportDebug({ enabled }: { enabled: boolean }) {
   )
 }
 
-export default function MobilePortalHome({ role, bookings, unreadCount, loading, loadError }: MobilePortalHomeProps) {
+export default function MobilePortalHome({ role, bookings, conversations, messagesFailed, loading, loadError }: MobilePortalHomeProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const portalRootRef = useRef<HTMLDivElement>(null)
@@ -2497,7 +2501,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
   const [profileState, setProfileState] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle')
   const [artistProfile, setArtistProfile] = useState<ArtistDetail | null>(null)
   const [accountOpen, setAccountOpen] = useState(false)
-  const [agentOverrideId, setAgentOverrideId] = useState<'bella' | 'gala' | 'spyder' | null>(null)
+  const [agentOverrideId, setAgentOverrideId] = useState<'bella' | 'booky' | 'gala' | 'spyder' | null>(null)
   const [agentChatOpen, setAgentChatOpen] = useState(false)
   const [agentChatClosing, setAgentChatClosing] = useState(false)
   const [agentChatLaunch, setAgentChatLaunch] = useState<AgentChatLaunch>('direct')
@@ -2987,6 +2991,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     .filter((booking) => bookingTimestamp(booking) >= now || !booking.scheduled_date)
     .sort((a, b) => bookingTimestamp(a) - bookingTimestamp(b))
   const nextBooking = activeBookings[0]
+  // Staff answer a request from its own card, so it is not also "next up".
+  const homeBooking = isCollector ? nextBooking : nextSession(activeBookings)
   const todayKey = localDateKey()
   const todayBookings = bookings
     .filter((booking) => booking.scheduled_date === todayKey)
@@ -2999,9 +3005,9 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     day: 'numeric',
   }).toUpperCase().replace(',', '')
   const meta = `${metaDate} // ${todayBookings.length} ${todayBookings.length === 1 ? 'appointment' : 'appointments'} today`
-  const visibleUnreadCount = conversationState === 'ready'
-    ? conversationRows.reduce((total, conversation) => total + conversation.unread_count, 0)
-    : unreadCount
+  // The Inbox list is newer than the rows Home loaded with, once it has loaded.
+  const knownConversations = conversationState === 'ready' ? conversationRows : conversations
+  const visibleUnreadCount = knownConversations.reduce((total, conversation) => total + conversation.unread_count, 0)
   const bookingDestination = (booking: Booking) => {
     if (isCollector) {
       return booking.reference_code ? dynamicRoutes.collectorBookingRef(booking.reference_code) : ROUTES.BOOKINGS_MANAGER
@@ -3057,20 +3063,18 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
 
   const tabs: TabItem[] = isCollector
     ? [
-        { id: 'home', label: 'Home', icon: <SourceNavIcon paths={sourceIcons.home} /> },
-        { id: 'wall', label: 'Shop', icon: <SourceNavIcon paths={sourceIcons.wall} /> },
-        { id: 'table', label: 'Inbox', icon: <SourceNavIcon paths={sourceIcons.inbox} />, badge: visibleUnreadCount },
-        { id: 'club', label: 'Club', icon: <SourceNavIcon paths={sourceIcons.club} /> },
-        { id: 'you', label: 'Huddl', icon: <SourceNavIcon paths={sourceIcons.profile} /> },
+        { id: 'home', label: 'Home', hint: 'What is waiting on you', icon: <SourceNavIcon paths={sourceIcons.home} /> },
+        { id: 'wall', label: 'Shop', hint: 'Flash and merch', icon: <SourceNavIcon paths={sourceIcons.wall} /> },
+        { id: 'table', label: 'Inbox', hint: 'Messages', icon: <SourceNavIcon paths={sourceIcons.inbox} />, badge: visibleUnreadCount },
+        { id: 'club', label: 'Club', hint: 'Perks, quests and news', icon: <SourceNavIcon paths={sourceIcons.club} /> },
+        { id: 'you', label: 'Huddl', hint: 'Your bookings', icon: <SourceNavIcon paths={sourceIcons.profile} /> },
       ]
     : [
-        { id: 'home', label: 'Home', icon: <SourceNavIcon paths={sourceIcons.home} /> },
-        { id: 'books', label: 'Books', icon: <SourceNavIcon paths={sourceIcons.books} /> },
-        { id: 'table', label: 'Inbox', icon: <SourceNavIcon paths={sourceIcons.inbox} />, badge: visibleUnreadCount },
-        isFounderOrAdmin
-          ? { id: 'hub', label: 'Hub', icon: <SourceNavIcon paths={sourceIcons.hub} /> }
-          : { id: 'hub', label: 'Hub', icon: <SourceNavIcon paths={sourceIcons.hub} /> },
-        { id: 'club', label: 'Club', icon: <SourceNavIcon paths={sourceIcons.club} /> },
+        { id: 'home', label: 'Home', hint: 'What is waiting on you', icon: <SourceNavIcon paths={sourceIcons.home} /> },
+        { id: 'books', label: 'Books', hint: 'Requests and sessions', icon: <SourceNavIcon paths={sourceIcons.books} /> },
+        { id: 'table', label: 'Inbox', hint: 'Messages', icon: <SourceNavIcon paths={sourceIcons.inbox} />, badge: visibleUnreadCount },
+        { id: 'hub', label: 'Hub', hint: 'Your shop, papers and page', icon: <SourceNavIcon paths={sourceIcons.hub} /> },
+        { id: 'club', label: 'Club', hint: 'Posts, reviews and members', icon: <SourceNavIcon paths={sourceIcons.club} /> },
       ]
 
   const pass: ComponentProps<typeof SessionPass> = loading
@@ -3084,8 +3088,11 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
           { label: 'Deposit', value: 'Waiting' },
         ],
       }
-    : nextBooking
-      ? sessionPassFor(nextBooking)
+    : homeBooking
+      ? {
+          ...sessionPassFor(homeBooking),
+          ...(isCollector ? null : { ctaLabel: 'Open session', onCta: () => openBookyBooking(homeBooking) }),
+        }
       : {
           eyebrow: isCollector ? 'Session pass' : 'Next up',
           titleTop: loadError ? 'Schedule' : 'No appointment',
@@ -3525,7 +3532,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
 
   const homeAgent = isCollector
     ? {
-        id: 'smoku', name: 'Rochishin', role: 'Tattoo guide', accent: '#8FB89A', bloom: '143,184,154', glyph: '◉' as ReactNode,
+        id: 'bella', name: 'Ensei', role: 'Front desk', accent: 'var(--accent-coral)', bloom: '217,87,60', glyph: '✧' as ReactNode,
         opener: nextBooking ? `Your next appointment is ${formatWhen(nextBooking)}. Ask me what to bring or what happens next.` : 'Your account is open. Ask me about tattoo styles, booking preparation, aftercare, or what happens next.',
         suggestion: 'What should I know before my appointment?',
       }
@@ -3542,12 +3549,13 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
         }
 
   const collectorBookyActive = isCollector && (activeTab === 'you' || (activeTab === 'wall' && Boolean(nextBooking)))
+  const bookyAgent = {
+    id: 'booky', name: 'Saishin', role: 'Booking agent', accent: BOOKY_ACCENT, bloom: BOOKY_ACCENT_RGB, glyph: '◷' as ReactNode,
+    opener: `${activeBookings.length} active ${activeBookings.length === 1 ? 'booking is' : 'bookings are'} loaded. Ask me about gaps, follow-up, or scheduling risk.`,
+    suggestion: 'Show me the next gap worth filling.',
+  }
   const pageAgent = activeTab === 'books' || collectorBookyActive
-    ? {
-        id: 'booky', name: 'Saishin', role: 'Booking agent', accent: BOOKY_ACCENT, bloom: BOOKY_ACCENT_RGB, glyph: '◷' as ReactNode,
-        opener: `${activeBookings.length} active ${activeBookings.length === 1 ? 'booking is' : 'bookings are'} loaded. Ask me about gaps, follow-up, or scheduling risk.`,
-        suggestion: 'Show me the next gap worth filling.',
-      }
+    ? bookyAgent
     : isCollector && activeTab === 'wall'
       ? {
           id: 'xar', name: 'Shishin', role: 'Shop agent', accent: 'var(--alt-sky)', bloom: '99,186,223', glyph: '◈' as ReactNode,
@@ -3609,7 +3617,9 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
             opener: 'Your staff account controls are ready in the Hub.',
             suggestion: 'Show me the account controls.',
           }
-        : null
+        : agentOverrideId === 'booky'
+          ? bookyAgent
+          : null
   const agent = accountAgent ?? pageAgent
   const selectedBookyBooking = selectedBookyBookingId
     ? bookings.find((booking) => booking.id === selectedBookyBookingId) ?? null
@@ -3742,6 +3752,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     setAgentChatWorking(false)
     setAgentChatLaunch('direct')
     setAgentOverrideId(null)
+    // A closed panel has no mode left over, so the next question starts plain.
+    setAgentChatMode('full')
     if (agent.id === 'booky') {
       setSelectedBookyDate(null)
       setSelectedBookyBookingId(null)
@@ -4276,8 +4288,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     }
   }
 
-  const sendAgentMessage = async () => {
-    const text = agentChatDraft.trim()
+  const sendAgentMessage = async (message = agentChatDraft) => {
+    const text = message.trim()
     if (!text || agentChatWorking) return
 
     const requestAgent = agent
@@ -4378,6 +4390,19 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
 
   const [approvedBookings, setApprovedBookings] = useState<Record<string, Booking>>({})
 
+  // The caller's own client waivers waiting for a signature. undefined while
+  // loading, null when the list could not be read.
+  const [waiversToSign, setWaiversToSign] = useState<WaiverListItem[] | null>()
+  useEffect(() => {
+    if (activeTab !== 'home' || !canUseArtistHub) return
+    let current = true
+    waiverApi.list({ status: 'pending_review', limit: 50 }).then(
+      (result) => { if (current) setWaiversToSign(result.waivers) },
+      () => { if (current) setWaiversToSign(null) },
+    )
+    return () => { current = false }
+  }, [activeTab, canUseArtistHub])
+
   // "Message to coordinate" leaves the Booky card for the booking's own thread.
   const messageBookingThread = async (booking: Booking) => {
     try {
@@ -4398,7 +4423,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     }
   }
 
-  const openBookyBooking = (listedBooking: Booking, trigger: HTMLButtonElement) => {
+  const openBookyBooking = (listedBooking: Booking, trigger?: HTMLButtonElement) => {
     // The Books list comes from the parent load; an approval made here must win
     // over that stale row so reopening the card cannot approve twice.
     const booking = approvedBookings[listedBooking.id] ?? listedBooking
@@ -4456,7 +4481,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
       ),
     }])
     captureAgentChatOrigin(trigger)
-    setAgentOverrideId(null)
+    // Books already belongs to Booky. Anywhere else, Booky comes to the page.
+    setAgentOverrideId(activeTab === 'books' ? null : 'booky')
     setAgentChatMode('booky-debrief-full')
     setSelectedBookyDate(booking.scheduled_date ?? booking.preferred_date)
     setSelectedBookyBookingId(booking.id)
@@ -4667,9 +4693,91 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     setAgentToolsOpen(false)
     setAgentChatOpen(true)
   } : undefined
-  // A client books through the page agent: the signed-in booking flow belongs to
-  // the studio's own artists, and the mobile portal has no separate booking tab.
-  const openBooking = () => isCollector && openPageAgent ? openPageAgent() : navigate(isCollector ? ROUTES.BOOK : ROUTES.BOOKINGS)
+  // The booking form is its own page, outside the portal's routes. It works
+  // with no assistant set up, so a client is never sent to a chat to book.
+  const openBooking = () => isCollector ? window.location.assign('/book') : navigate(ROUTES.BOOKINGS)
+
+  // Home is one deck: the next session, then what is waiting on this person.
+  // A card only shows when there is something in it, and each kind of work
+  // gets one card, so the deck never grows past four.
+  const homeDeck: NonNullable<ComponentProps<typeof HomeScreen>['deck']> = []
+  if (activeTab === 'home' && !loading) {
+    const requests = isCollector ? [] : requestsToAnswer(bookings, { role, id: user?.id }, approvedBookings)
+    const [request] = requests
+    if (request) {
+      const askedFor = requestedBookingSlots(request)[0]
+      homeDeck.push({
+        id: 'requests',
+        look: 'huddl',
+        eyebrow: 'Booking request',
+        meta: requests.length > 1 ? `1 of ${requests.length}` : undefined,
+        title: bookingTitle(request),
+        detail: `Asked ${dayName(request.created_at)}. ${bookingSubject(request)}`,
+        images: request.reference_urls ?? undefined,
+        rows: [
+          { label: 'Wants', value: askedFor ? formatRequestedSlot(askedFor.date, askedFor.time) : 'Any day' },
+          ...(role === 'artist' ? [] : [{ label: 'Artist', value: request.artist_name ?? 'Not set' }]),
+        ],
+        ctaLabel: 'Review and book',
+        onCta: (trigger) => openBookyBooking(request, trigger),
+        ...(requests.length > 1 ? { secondaryLabel: `See all ${requests.length}`, onSecondary: () => selectTab('books') } : null),
+      })
+    }
+
+    const threads = unreadThreads(knownConversations)
+    const [thread] = threads
+    if (thread) {
+      const words = lastWords(thread)
+      homeDeck.push({
+        id: 'messages',
+        look: 'courier',
+        eyebrow: 'Message',
+        meta: threads.length > 1 ? `1 of ${threads.length}` : undefined,
+        title: conversationTitle(thread),
+        detail: `${thread.unread_count === 1 ? 'One new message' : `${thread.unread_count} new messages`}, last one ${dayName(thread.last_message?.created_at ?? thread.updated_at)}.`,
+        quote: words || undefined,
+        ctaLabel: 'Read and reply',
+        onCta: (trigger) => void openConversation(thread, trigger),
+        ...(threads.length > 1 ? { secondaryLabel: `See all ${threads.length}`, onSecondary: () => selectTab('table') } : null),
+      })
+    } else if (messagesFailed && conversationState !== 'ready') {
+      homeDeck.push({
+        id: 'messages-failed', look: 'courier', eyebrow: 'Messages', title: 'Your messages did not load',
+        detail: 'There may be some waiting. Nothing was lost.', ctaLabel: 'Try again', onCta: () => window.location.reload(),
+      })
+    }
+
+    if (waiversToSign?.length) {
+      homeDeck.push({
+        id: 'waivers',
+        look: 'codex',
+        eyebrow: 'Waivers',
+        meta: `${waiversToSign.length} to sign`,
+        title: `${waiversToSign.length} ${waiversToSign.length === 1 ? 'waiver needs' : 'waivers need'} your name`,
+        detail: 'Your clients already signed.',
+        lines: waiversToSign.slice(0, 3).map((waiver) => waiver.guest_name || waiver.reference_code || 'Client'),
+        ctaLabel: 'Open and sign',
+        onCta: () => navigate(`${ROUTES.DASHBOARD}?portal=hub&panel=codex&category=waivers`),
+      })
+    } else if (waiversToSign === null) {
+      homeDeck.push({
+        id: 'waivers-failed', look: 'codex', eyebrow: 'Waivers', title: 'Your waivers did not load',
+        detail: 'There may be some to sign.', ctaLabel: 'Try again', onCta: () => window.location.reload(),
+      })
+    }
+
+    if (isCollector) {
+      homeDeck.push({
+        id: 'book',
+        look: 'house',
+        eyebrow: 'Book',
+        title: nextBooking ? 'Thinking about the next one?' : 'Ready for a tattoo?',
+        detail: 'Pick an artist, send your idea and a few pictures, and choose a day.',
+        ctaLabel: 'Book something new',
+        onCta: openBooking,
+      })
+    }
+  }
 
   let page: ReactNode
   if (isCollector && activeTab === 'wall') {
@@ -4798,11 +4906,12 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
         <HomeScreen
           role={isCollector ? 'collector' : 'staff'}
           title="Home"
-          meta={meta}
+          meta={isCollector ? metaDate : meta}
           headerAction={accountAction}
-          pass={pass}
-          galaLine={isCollector ? undefined : galaLine}
-          galaGlyph={isCollector ? undefined : isFounderOrAdmin ? '✦' : <SpyderMark size={15} />}
+          // An empty pass only shows when there is nothing else to show.
+          pass={loading || loadError || homeBooking || !homeDeck.length ? pass : undefined}
+          deck={homeDeck}
+          deckLabel={isCollector ? 'Your bookings and messages' : 'Waiting on you'}
           today={isCollector ? undefined : schedule}
         />
       </div>
@@ -4872,6 +4981,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
             { id: 'account-settings', label: 'Account settings', value: 'Open', onSelect: openAccountSettings },
             ...(canUseArtistConnections ? [{ id: 'connections', label: 'Connections', value: 'Open', onSelect: () => { setAccountOpen(false); openArtistConnections() } }] : []),
             ...(realRole === 'founder' ? [{ id: 'team', label: 'Team', value: 'Open', onSelect: () => { setAccountOpen(false); navigate(ROUTES.ADMIN_USERS) } }] : []),
+            ...(realRole === 'founder' ? [{ id: 'website', label: 'Your website', value: 'Build', onSelect: () => { setAccountOpen(false); navigate(ROUTES.WEBSITE) } }] : []),
             ...(realRole === 'founder' ? [{ id: 'studio-settings', label: 'Studio settings', value: 'Open', onSelect: showStudioSettings }] : []),
             ...(role === 'artist' ? [{ id: 'artist-tour', label: 'Replay portal walkthrough', value: 'Start', onSelect: () => { setAccountOpen(false); setActiveTab('hub'); setArtistTourVisible(true) } }] : []),
             { id: 'main-site', label: 'Return to main site', onSelect: requestMainSiteExit },
@@ -4924,6 +5034,11 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
         agentGlyph={collectorThread || !canUsePortalAi ? undefined : agent.glyph}
         agentName={collectorThread || !canUsePortalAi ? undefined : agent.name}
         onOpenAgent={openPageAgent}
+        onAskAgent={openPageAgent ? (text) => {
+          openPageAgent()
+          void sendAgentMessage(text)
+        } : undefined}
+        agentBusy={agentChatWorking}
         header={activeTab === 'table' ? (
           collectorThread ? (
             <div className="ryozan-collector-thread-bar">

@@ -41,6 +41,7 @@ POST_BASELINE_TABLES = (
     "ryozan_studio_settings",  # 20261102_studio_settings
     "ryozan_scroll_public_pdf_deletions",  # 20261110_scroll_public_pdf_del
     "ryozan_scroll_pdf_pending_uploads",  # 20261110_scroll_pdf_pending
+    "ryozan_stored_files",  # 20261228_stored_files
 )
 
 

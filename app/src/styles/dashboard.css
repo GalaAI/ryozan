@@ -28033,14 +28033,12 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
    Portal Mobile v2; the legacy dashboard remains available above 720px. */
 .ryozan-mobile-portal-home {
   --accent-cream: var(--accent-cream-tile);
-  --ryozan-portal-agent-fab-size: 54px;
   --ryozan-portal-nav-height-roomy: calc(
-    var(--touch-min)
+    var(--touch-min) + 6px
     + var(--space-3)
     + max(var(--space-4), calc(env(safe-area-inset-bottom, 0px) + var(--space-1)))
     + 2px
   );
-  --ryozan-portal-agent-content-gap: 10px;
   position: relative;
   width: 100%;
   height: 100%;
@@ -28056,10 +28054,9 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
   padding-top: calc(env(safe-area-inset-top, 0px) + 10px) !important;
 }
 
-/* Keep the shared nav and every page agent on one spacing contract. */
+/* Keep the dock and what sits above it on one spacing contract. */
 .ryozan-mobile-portal-home > div:has(> .ryozan-portal-scroll-stage) {
   --ryozan-portal-nav-height: var(--ryozan-portal-nav-height-roomy) !important;
-  --ryozan-portal-agent-fab-bottom: calc(var(--ryozan-portal-nav-height) + var(--space-3)) !important;
 }
 
 .ryozan-mobile-portal-home nav[aria-label="Portal navigation"],
@@ -28173,26 +28170,11 @@ body:has(.ryozan-mobile-portal-home) > nav[aria-label="Portal navigation"] {
   scroll-margin-block: 24px calc(var(--ryozan-portal-nav-height) + 220px);
 }
 
-.ryozan-mobile-portal-home button[aria-label^="Open "][aria-label$=" chat"] {
-  bottom: var(--ryozan-portal-agent-fab-bottom) !important;
-}
-
-/* Keep the final scrollable element above the floating agent mark. The
-   clearance is derived from the shared PortalShell FAB and nav contracts so
-   every portal page preserves the same visible stage boundary. */
+/* The dock sits in the flow under this scroller, so the page only needs
+   breathing room after its last row. */
 .ryozan-mobile-portal-home .ryozan-portal-scroll {
-  padding-bottom: max(24px, calc(
-    var(--ryozan-portal-agent-fab-bottom)
-    + var(--ryozan-portal-agent-fab-size)
-    - var(--ryozan-portal-nav-height)
-    + var(--ryozan-portal-agent-content-gap)
-  )) !important;
-  scroll-padding-bottom: max(24px, calc(
-    var(--ryozan-portal-agent-fab-bottom)
-    + var(--ryozan-portal-agent-fab-size)
-    - var(--ryozan-portal-nav-height)
-    + var(--ryozan-portal-agent-content-gap)
-  ));
+  padding-bottom: 24px !important;
+  scroll-padding-bottom: 24px;
 }
 
 .ryozan-portal-welcome {

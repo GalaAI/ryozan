@@ -227,7 +227,7 @@ export function CheckoutReturnView({ settings, ret, load }: { settings: StudioSe
         title="No payment was taken"
         intro={<p>You left checkout before paying. Nothing was charged.</p>}
       >
-        {ret.reference && <div className="calendar-purpose-copy"><p>Request {ret.reference} is on file without a deposit. The shop will follow up by email.</p></div>}
+        {ret.reference && <div className="calendar-purpose-copy"><p>Request {ret.reference} is on file without a deposit. The shop will follow up with you.</p></div>}
         <div className="calendar-purpose-actions">
           <Button onClick={() => navigate(BOOK_ROUTE.artist)}>Start again</Button>
           <Button variant="ghost" onClick={() => navigate(BOOK_ROUTE.ask)}>Ask the shop</Button>
@@ -246,7 +246,7 @@ export function CheckoutReturnView({ settings, ret, load }: { settings: StudioSe
       settings={settings}
       eyebrow="Booking request"
       title={result?.booking_status === 'confirmed' ? 'You are booked' : 'Request received'}
-      intro={<p>We sent the details to your email. Keep the reference for anything you ask the shop about this booking.</p>}
+      intro={<p>{!settings.email_off && 'We sent the details to your email. '}Keep the reference for anything you ask the shop about this booking.</p>}
       summary={rows.length > 0 ? <MetaList rows={rows} /> : undefined}
     >
       <div aria-live="polite">
@@ -254,7 +254,7 @@ export function CheckoutReturnView({ settings, ret, load }: { settings: StudioSe
         <div className="calendar-purpose-copy">
           {result && <p>{depositLine(result)}</p>}
           {load.status === 'missing' && (
-            <p>We could not look this payment up yet. If Stripe showed a receipt, the payment went through; the shop will confirm by email.</p>
+            <p>We could not look this payment up yet. If Stripe showed a receipt, the payment went through; the shop will confirm it with you.</p>
           )}
         </div>
       </div>
@@ -280,7 +280,7 @@ export function SubmittedView({ settings, submitted }: { settings: StudioSetting
       <div className="calendar-purpose-copy" aria-live="polite">
         {submitted.checkout_url
           ? <p>Opening secure checkout. <a href={submitted.checkout_url}>Continue to checkout</a></p>
-          : <p>Your artist reviews the request and confirms one of your times by email.</p>}
+          : <p>Your artist reviews the request and confirms one of your times{!settings.email_off ? ' by email' : ' with you'}.</p>}
       </div>
       <DoneActions primary="Open your account" to="/portal" />
     </BookingFrame>
@@ -521,7 +521,7 @@ export default function PublicBookingPage({ step }: { step: BookingStep }) {
       settings={settings}
       eyebrow="Book a session · Step 3 of 3"
       title="Where do we reach you?"
-      intro={<p>The shop replies by email. Add a phone number if you would like text updates about this request.</p>}
+      intro={<p>{!settings.email_off ? 'The shop replies by email. Add a phone number if you would like text updates about this request.' : 'The shop uses these to get back to you about this request.'}</p>}
       summary={<DraftSummary draft={draft} />}
     >
       <ContactForm
@@ -614,7 +614,7 @@ function AskView({ settings, roster, sending, problem, asked, draft, onSubmit }:
       settings={settings}
       eyebrow="Ask the shop"
       title="A question first?"
-      intro={<p>Pricing, aftercare, a cover up, anything that is not a booking yet. The shop answers by email.</p>}
+      intro={<p>Pricing, aftercare, a cover up, anything that is not a booking yet. The shop {!settings.email_off ? 'answers by email' : 'gets back to you'}.</p>}
     >
       <ContactForm
         fields={fields}

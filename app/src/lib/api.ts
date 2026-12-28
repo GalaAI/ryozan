@@ -7,6 +7,8 @@
  * - Vite proxy handles /api -> 127.0.0.1:18810 in dev (VITE_API_TARGET overrides)
  */
 
+import type { SiteData } from '@ryozan/ui'
+
 export const API_BASE = (import.meta.env.VITE_API_URL ?? '') + '/api/v1'
 export const HEALTH_URL = (import.meta.env.VITE_API_URL ?? '') + '/health'   // root-level, not /api/v1/health
 export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
@@ -1960,6 +1962,8 @@ export interface StudioSettings {
   sample_flash_urls: string[]
   /** Domain studio email handles live on; empty means handles are off. */
   email_domain: string
+  /** True while this install can't send email; a screen then hands over a link instead of saying one was mailed. */
+  email_off: boolean
   /** @scope (without the @) of the shop brand pack served at /dependencies/@<scope>/; empty means no pack. */
   shop_pack_scope: string
   /** The studio's public website; blank values hide their section. */
@@ -1994,6 +1998,31 @@ export const studio = {
       body: JSON.stringify(values),
     }),
 
+  /** Public: the website the owner published, or null. */
+  getSite: () =>
+    request<{ site: SiteData | null }>('/studio/site'),
+
+  getEditableSite: () =>
+    request<EditableSite>('/studio/site/edit'),
+
+  saveSiteDraft: (site: SiteData) =>
+    request<EditableSite>('/studio/site/edit', { method: 'PUT', body: JSON.stringify(site) }),
+
+  publishSite: (site: SiteData) =>
+    request<EditableSite>('/studio/site/publish', { method: 'POST', body: JSON.stringify(site) }),
+
+  /** Raw fetch: FormData sets its own Content-Type. */
+  uploadSitePhoto: async (file: File): Promise<string> => {
+    const body = new FormData()
+    body.append('file', file)
+    const res = await fetch(`${API_BASE}/studio/site/photo`, {
+      method: 'POST', headers: { Authorization: `Bearer ${getToken()}` }, body,
+    })
+    const answer = await res.json().catch(() => ({}))
+    if (!res.ok) throw new ApiError(res.status, parseDetail(answer?.detail, 'That picture did not save. Try again.'))
+    return answer.url as string
+  },
+
   getSetupStatus: () =>
     request<{ needs_setup: boolean; has_accounts: boolean }>('/studio/setup'),
 
@@ -2008,6 +2037,13 @@ export const studio = {
     method: 'POST',
     body: JSON.stringify(data),
   }),
+}
+
+export interface EditableSite {
+  draft: SiteData | null
+  is_live: boolean
+  /** Visitors see something other than this draft. */
+  has_changes: boolean
 }
 
 /** What the owner can change in the app, by the server's setting names. */

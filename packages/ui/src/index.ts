@@ -71,6 +71,15 @@ export type { SessionPassProps, SessionPassRow } from './components/SessionPass'
 export { ScheduleList } from './components/ScheduleList';
 export type { ScheduleListProps, ScheduleEntry } from './components/ScheduleList';
 
+export { CardDeck } from './components/CardDeck';
+export type { CardDeckProps } from './components/CardDeck';
+
+export { DeckCard } from './components/DeckCard';
+export type { DeckCardProps, DeckCardLook } from './components/DeckCard';
+
+export { MenuDock } from './components/MenuDock';
+export type { MenuDockProps } from './components/MenuDock';
+
 export { QuickTile } from './components/QuickTile';
 export type { QuickTileProps } from './components/QuickTile';
 
@@ -106,6 +115,13 @@ export type { ActionCardProps, ActionCardShell, AgentActionCard } from './compon
 
 export { ReceiptBlock } from './components/ReceiptBlock';
 export type { ReceiptBlockProps } from './components/ReceiptBlock';
+
+// ── studio website ────────────────────────────────────────
+export { SitePage } from './site/SitePage';
+export type { SitePageProps } from './site/SitePage';
+export { SiteBuilder } from './site/SiteBuilder';
+export type { SiteBuilderProps } from './site/SiteBuilder';
+export * from './site/model';
 
 // ── assembled screens ─────────────────────────────────────
 // Use THESE, not the primitives, when you need a screen. A screen that is

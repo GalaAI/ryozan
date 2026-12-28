@@ -59,6 +59,7 @@ from app.schemas.flash import (
     SegmentResponse,
     SegmentResult,
 )
+from app.services import studio_files
 from app.services.account_setup import send_account_setup_email
 from app.services.ai_routing import call_ark_gateway_chat_completion
 from app.services.calendar_sync import artist_calendar_connected, artist_calendar_id, get_availability
@@ -77,7 +78,7 @@ from app.services.payments import (
     public_checkout_return_url,
     resolve_charge_routing,
 )
-from app.services.storage import build_object_key
+from app.services.storage import build_object_key, is_private_id_key, stored_response
 from app.services.storage import upload_file as upload_to_drive
 from app.services.stripe_client import get_stripe_client
 
@@ -404,7 +405,7 @@ async def save_sheet_crop(
     import httpx
 
     async with httpx.AsyncClient(timeout=30.0) as client:
-        img_resp = await client.get(source_url)
+        img_resp = await stored_response(source_url) or await client.get(source_url)
         if img_resp.status_code != 200:
             raise _flash_error(502, "FLASH_SOURCE_UNAVAILABLE", "Could not fetch the original flash sheet image.")
 
@@ -473,7 +474,7 @@ async def segment_sheet(
     import httpx
 
     async with httpx.AsyncClient(timeout=30.0) as client:
-        img_resp = await client.get(sheet.image_url)
+        img_resp = await stored_response(sheet.image_url) or await client.get(sheet.image_url)
         if img_resp.status_code != 200:
             raise HTTPException(status_code=502, detail="Could not fetch flash sheet image")
         image_bytes = img_resp.content
@@ -736,7 +737,7 @@ async def identify_sheet_inventory(
     import httpx
 
     async with httpx.AsyncClient(timeout=30.0) as client:
-        image_response = await client.get(sheet.image_url)
+        image_response = await stored_response(sheet.image_url) or await client.get(sheet.image_url)
         if image_response.status_code != 200:
             raise _flash_error(502, "FLASH_SOURCE_UNAVAILABLE", "Could not fetch the flash sheet image.")
 
@@ -975,7 +976,7 @@ async def create_design_crop(
     import httpx
 
     async with httpx.AsyncClient(timeout=30.0) as client:
-        img_resp = await client.get(sheet.image_url)
+        img_resp = await stored_response(sheet.image_url) or await client.get(sheet.image_url)
         if img_resp.status_code != 200:
             raise _flash_error(502, "FLASH_SOURCE_UNAVAILABLE", "Could not fetch the flash sheet image.")
 
@@ -1503,6 +1504,9 @@ async def browse_store_public(
 
 
 def _public_flash_asset_allowed(url: str) -> bool:
+    own_key = studio_files.key_from_url(get_settings(), url)
+    if own_key:
+        return not is_private_id_key(own_key)
     parsed = urlparse(url)
     if parsed.scheme != "https" or not parsed.hostname:
         return False
@@ -1532,7 +1536,7 @@ async def get_public_design_image(
 
     try:
         async with httpx.AsyncClient(timeout=20.0) as client:
-            asset = await client.get(asset_url)
+            asset = await stored_response(asset_url) or await client.get(asset_url)
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail="Published flash asset could not be loaded") from exc
 

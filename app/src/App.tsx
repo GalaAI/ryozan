@@ -44,6 +44,7 @@ const QuoteConfirmedPage = lazyRetry(() => import('./pages/QuoteConfirmedPage'))
 const NotFoundPage = lazyRetry(() => import('./pages/NotFoundPage'))
 // Studio website (PUBLIC_SITE_MODE=studio): only the chosen site's chunk loads.
 const StudioHomePage = lazyRetry(() => import('./pages/studio/StudioHomePage'))
+const WebsitePage = lazyRetry(() => import('./pages/dashboard/WebsitePage'))
 const StudioStoryPage = lazyRetry(() => import('./pages/studio/StudioStoryPage'))
 const StudioArtistPage = lazyRetry(() => import('./pages/studio/StudioArtistPage'))
 
@@ -189,6 +190,7 @@ export default function App() {
       {/* ── Public site ── */}
       <Route element={<PublicLayout />}>
         <Route index element={<Suspended><PublicHome /></Suspended>} />
+        <Route path="p/:slug" element={<Suspended><StudioOnly><StudioHomePage /></StudioOnly></Suspended>} />
         <Route path="our-story" element={<Suspended><StudioOnly><StudioStoryPage /></StudioOnly></Suspended>} />
         <Route path="artist/:slug" element={<Suspended><StudioOnly><StudioArtistPage /></StudioOnly></Suspended>} />
         {/* Public booking, no sign-in: /book/<artist> keeps the slug and preselects that artist;
@@ -246,6 +248,8 @@ export default function App() {
 
       {/* ── Authenticated dashboard ── */}
       <Route element={<ProtectedRoute />}>
+        {/* The website builder takes the whole screen, so it sits outside the dashboard chrome. */}
+        <Route path="dashboard/website" element={<RequireRoles roles={['founder']}><Suspended><WebsitePage /></Suspended></RequireRoles>} />
         <Route element={<Suspended><DashboardLayout /></Suspended>}>
           <Route path="dashboard" element={<Suspended><DashboardHome /></Suspended>} />
 

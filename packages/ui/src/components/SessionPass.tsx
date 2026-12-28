@@ -139,7 +139,7 @@ export function SessionPass({
         <span style={{ fontFamily: font.display, fontWeight: 800, fontSize: 'var(--text-xl)', lineHeight: 1.04, textTransform: 'uppercase', color: color.pink }}>
           {titleAccent}
         </span>
-        <MetaList rows={rows} style={{ marginTop: 'var(--space-3)' }} />
+        <MetaList rows={rows} style={{ marginTop: 'var(--space-3)', marginBottom: 'auto' }} />
         {ctaLabel ? (
           <Button variant="accent" fullWidth onClick={onCta} style={{ marginTop: 'var(--space-3)' }}>
             {ctaLabel}

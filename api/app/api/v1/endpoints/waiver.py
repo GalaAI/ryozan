@@ -62,6 +62,7 @@ from app.services.storage import (
     private_id_key,
     signed_id_url,
     signed_upload_proof_url,
+    stored_response,
     uploaded_id_reference,
 )
 from app.services.storage import upload_file as upload_to_drive
@@ -933,7 +934,7 @@ async def export_waiver_pdf(
         if photo_id_url and photo_id_url.startswith("http"):
             try:
                 async with httpx.AsyncClient(timeout=10) as client:
-                    resp = await client.get(photo_id_url)
+                    resp = await stored_response(photo_id_url) or await client.get(photo_id_url)
                     if resp.status_code == 200:
                         id_png = normalize_embed_image(resp.content)
             except Exception:
@@ -1069,7 +1070,7 @@ async def _signature_image_bytes(reference: str | None) -> bytes | None:
             return None
         try:
             async with httpx.AsyncClient(timeout=10) as client:
-                resp = await client.get(fetch_url)
+                resp = await stored_response(fetch_url) or await client.get(fetch_url)
             if resp.status_code != 200:
                 return None
             return normalize_embed_image(resp.content)

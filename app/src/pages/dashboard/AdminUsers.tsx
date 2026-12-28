@@ -12,6 +12,7 @@ import { users as usersApi, auth as authApi, type User, type ArtistAccountStatus
 import { useAuthStore } from '../../stores/auth'
 import { CustomSelect } from '../../components/CustomSelect'
 import { useToast } from '../../components/Toast'
+import { useStudioSettings } from '../../hooks/useStudioSettings'
 
 const ROLES = ['collector', 'assistant', 'artist', 'admin', 'founder'] as const
 const PAGE_SIZE = 20
@@ -37,6 +38,7 @@ function SortIcon({ col, sortCol, sortAsc }: { col: SortColumn; sortCol: SortCol
 export default function AdminUsers() {
   const toast = useToast()
   const isOwner = useAuthStore((state) => state.user?.role === 'founder')
+  const { settings } = useStudioSettings()
   const [accountStatus, setAccountStatus] = useState<Record<string, ArtistAccountStatus>>({})
   const [statusFailed, setStatusFailed] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -155,7 +157,7 @@ export default function AdminUsers() {
         ...(inviteRole === 'artist' && inviteSlug ? { slug: inviteSlug } : {}),
       })
       setInviteResult({ url: res.invite_url, hours: res.expires_in_hours })
-      toast.success(`Invite sent to ${inviteEmail}`)
+      toast.success(!settings.email_off ? `Invite sent to ${inviteEmail}` : `Invite link ready for ${inviteName || inviteEmail}`)
       loadUsers() // refresh list in background
     } catch (err: unknown) {
       setInviteError(err instanceof Error ? err.message : 'Failed to generate invite')
@@ -226,13 +228,15 @@ export default function AdminUsers() {
             {inviteResult ? (
               /* ── Success state ── */
               <>
-                <h3>Invite Sent!</h3>
+                <h3>{!settings.email_off ? 'Invite sent' : 'Send them this link'}</h3>
                 <p style={{ color: 'var(--muted)', fontSize: '0.85rem', margin: '0.5rem 0 1rem' }}>
-                  A branded email has been sent to <strong style={{ color: 'var(--gold-vibrant)' }}>{inviteEmail}</strong>.
+                  {!settings.email_off
+                    ? <>An email is on its way to <strong style={{ color: 'var(--gold-vibrant)' }}>{inviteEmail}</strong>.</>
+                    : <>Nothing was emailed, because this studio can’t send email yet. Copy the link and text it to <strong style={{ color: 'var(--gold-vibrant)' }}>{inviteName || inviteEmail}</strong>.</>}
                   <br />The link expires in {inviteResult.hours} hours.
                 </p>
                 <label style={{ display: 'block', marginBottom: '0.75rem' }}>
-                  Invite Link (backup)
+                  {!settings.email_off ? 'Invite link (backup)' : 'Invite link'}
                   <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.35rem' }}>
                     <input
                       type="text"
@@ -270,7 +274,7 @@ export default function AdminUsers() {
               <form onSubmit={handleInviteSubmit}>
                 <h3>Invite Team Member</h3>
                 <p style={{ color: 'var(--muted)', fontSize: '0.85rem', margin: '0.5rem 0 1rem' }}>
-                  You get a link to send them. If email is connected, they get it by email too.
+                  You get a link to send them.{!settings.email_off && ' They get it by email too.'}
                 </p>
 
                 {inviteError && <div className="pw-modal-error">{inviteError}</div>}

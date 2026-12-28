@@ -1,8 +1,7 @@
 import * as React from 'react';
 import { color } from '../tokens';
-import { TabBar } from '../components/TabBar';
+import { MenuDock } from '../components/MenuDock';
 import type { TabItem } from '../components/TabBar';
-import { AgentFab } from '../components/AgentMark';
 import { BackgroundField } from '../components/BackgroundField';
 import { EdgeDissolveRail } from '../components/EdgeDissolveRail';
 
@@ -22,13 +21,16 @@ export interface PortalShellProps {
   tabs: TabItem[];
   activeTab: string;
   onSelectTab: (id: string) => void;
-  /** Agent accent — tints the tab-bar hairline and the FAB glow. */
+  /** Agent accent: fills the dock's Menu button. */
   agentAccent?: string;
   /** RGB triplet for the active page agent's ambient top bloom. */
   agentBloomRgb?: string;
   agentGlyph?: React.ReactNode;
   agentName?: string;
   onOpenAgent?: () => void;
+  /** Ask the page's agent from the dock. Without it the dock is Menu alone. */
+  onAskAgent?: (text: string) => void;
+  agentBusy?: boolean;
   /** Sheets render here — they position against this shell. */
   overlays?: React.ReactNode;
   /** Page identity that stays outside the scrolling content region. */
@@ -39,14 +41,14 @@ export interface PortalShellProps {
 }
 
 /**
- * The phone shell: scrolling page area, agent FAB, bottom tab bar, and a
+ * The phone shell: scrolling page area, one-line dock at the bottom, and a
  * positioning context for sheets. This is the frame every mobile screen sits
  * in — screens do not draw their own nav.
  */
 export function PortalShell({
   tabs, activeTab, onSelectTab, agentAccent = color.gold,
   agentBloomRgb = '226,218,194', agentGlyph, agentName,
-  onOpenAgent, overlays, header, field = true, children,
+  onOpenAgent, onAskAgent, agentBusy, overlays, header, field = true, children,
 }: PortalShellProps) {
   const ambientBloomRgb = React.useMemo(() => softenAmbientRgb(agentBloomRgb), [agentBloomRgb]);
   const bloomTargetRef = React.useRef(ambientBloomRgb);
@@ -166,22 +168,16 @@ export function PortalShell({
         {children}
       </EdgeDissolveRail>
 
-      {agentGlyph && agentName ? (
-        <AgentFab
-          glyph={agentGlyph}
-          agentName={agentName}
-          accent={agentAccent}
-          onClick={onOpenAgent}
-          style={{ position: 'absolute', right: 'var(--space-2)', bottom: 84, zIndex: 30 }}
-        />
-      ) : null}
-
-      <TabBar
+      <MenuDock
         tabs={tabs}
         activeId={activeTab}
         onSelect={onSelectTab}
         accent={agentAccent}
-        accentRgb={agentBloomRgb}
+        agentName={agentName}
+        agentGlyph={agentGlyph}
+        onAsk={onAskAgent}
+        onOpenAgent={onOpenAgent}
+        disabled={agentBusy}
       />
       {overlays}
     </div>

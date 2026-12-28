@@ -18,6 +18,7 @@ import { useNavigate, Navigate, Link, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '../stores/auth'
 import { getRememberedUser } from '../stores/auth'
 import { useToast } from '../components/Toast'
+import { useStudioSettings } from '../hooks/useStudioSettings'
 import LoginGate from '../components/LoginGate'
 import { API_BASE, auth as apiAuth, mcpOAuth, studio as apiStudio, type McpOAuthPreview } from '../lib/api'
 import '../styles/artist-portal.css'
@@ -93,6 +94,7 @@ export default function PortalPage() {
 
 
   const { loginWithToken } = useAuthStore()
+  const { settings } = useStudioSettings()
 
   // Google sign-in is driven as a plain OAuth redirect, not through the Google
   // Identity Services library.
@@ -278,7 +280,8 @@ export default function PortalPage() {
       // message below must not imply the address was found. Confirming an
       // account exists here would turn this form into an enumeration oracle.
       const res = await apiAuth.forgotPassword(recoveryEmail.trim())
-      toast.info(res.message)
+      if (!settings.email_off) toast.info(res.message)
+      else toast.error('This studio can’t send email yet. Ask the studio owner to reset your password.')
       setShowRecovery(false)
     } catch (err) {
       toast.error(

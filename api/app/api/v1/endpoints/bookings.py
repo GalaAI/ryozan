@@ -4429,13 +4429,13 @@ async def staff_create_booking(
 ):
     """Admin/founder books on behalf of an artist (e.g. a front desk booking an artist's clients).
 
-    Off unless ADMIN_BOOK_ON_BEHALF_ENABLED is set. Accepts an existing
+    The owner always can. An admin can when ADMIN_BOOK_ON_BEHALF_ENABLED is set. Accepts an existing
     client_id or guest contact details for a new/walk-in client. When created
     as confirmed with a date, fans out calendar + email + SMS via
     _on_booking_confirmed.
     """
     _require_role(current_user, "admin")
-    if not get_settings().ADMIN_BOOK_ON_BEHALF_ENABLED:
+    if current_user.role != "founder" and not get_settings().ADMIN_BOOK_ON_BEHALF_ENABLED:
         raise HTTPException(status_code=403, detail="Booking on behalf of an artist is not enabled for this studio")
 
     artist = (await db.execute(select(User).where(User.id == body.artist_id))).scalar_one_or_none()

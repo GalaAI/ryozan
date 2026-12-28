@@ -49,7 +49,7 @@ class MobilePortalNavTourFrontendTests(unittest.TestCase):
 
     def test_scope_changes_clear_old_bookings_and_terminal_rows_stay_closed(self):
         self.assertIn("setBookings([])", self.dashboard_home)
-        self.assertIn("setUnreadCount(0)", self.dashboard_home)
+        self.assertIn("setConversations([])", self.dashboard_home)
         self.assertIn("'no_show', 'expired'", self.portal)
         self.assertEqual(
             self.portal.count("!terminalStatuses.has(booking.status.toLowerCase())"),
@@ -90,7 +90,8 @@ class MobilePortalNavTourFrontendTests(unittest.TestCase):
         self.assertNotIn("const canUsePortalAi = isFounderOrAdmin", self.portal)
         self.assertIn("const homeAgent = isCollector", self.portal)
         # Legacy ids stay routable; the visible names are the Bandits.
-        self.assertIn("id: 'smoku', name: 'Rochishin', role: 'Tattoo guide'", self.portal)
+        # Clients meet the front desk on Home.
+        self.assertIn("id: 'bella', name: 'Ensei', role: 'Front desk'", self.portal)
         self.assertIn("\n    : isFounderOrAdmin\n      ? {", self.portal)
         self.assertIn("id: 'gala', name: 'Gala', role: 'Orchestrator'", self.portal)
         self.assertIn("id: 'spyder', name: 'Sōkō', role: 'Operator · back of house'", self.portal)

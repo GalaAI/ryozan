@@ -822,8 +822,11 @@ class Settings(BaseSettings):
     R2_ACCOUNT_ID: str = "00000000000000000000000000000000"
     R2_ACCESS_KEY_ID: str = ""
     R2_SECRET_ACCESS_KEY: str = ""
-    R2_BUCKET_NAME: str = ""  # blank: uploads stay off until the deployment names its bucket
+    R2_BUCKET_NAME: str = ""  # blank: uploads go to the database (DATABASE_FILE_STORAGE)
     R2_PUBLIC_DOMAIN: str = ""  # custom domain for R2 public access; env-only
+    # With no R2 bucket, uploads are kept in this install's own database and served from /files/.
+    # False: uploads stay off until R2 is set up.
+    DATABASE_FILE_STORAGE: bool = True
 
     # Shop brand pack: this install's shop-branded standalone surfaces (for example the
     # Email Foundry templates) published as versioned folders under

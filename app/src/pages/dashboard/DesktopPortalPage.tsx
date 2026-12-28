@@ -378,6 +378,7 @@ export default function DesktopPortalPage() {
     { id: 'connections', title: 'Connections', description: 'Connect the services this server offers your account and read their current status.', cta: 'Open connections', run: () => openHubWorkflow('connections') },
     ...(user.role === 'artist' ? [{ id: 'deposits', title: 'Deposits', description: 'Read paid and due deposits for your own bookings.', cta: 'View deposits', run: () => openHubWorkflow('deposits') }] : []),
     ...(user.role === 'founder' || user.role === 'admin' ? [{ id: 'team', title: 'Team', description: 'Invite artists and staff, and manage who can do what.', cta: 'Open team', run: () => navigate(ROUTES.ADMIN_USERS) }] : []),
+    ...(user.role === 'founder' ? [{ id: 'website', title: 'Your website', description: 'Build the pages people see at your studio address, and publish when you are ready.', cta: 'Open website', run: () => navigate(ROUTES.WEBSITE) }] : []),
     ...(user.role === 'founder' ? [{ id: 'studio-settings', title: 'Studio settings', description: 'Your studio name, time zone, contact details, booking days and public site.', cta: 'Open settings', run: () => openHubWorkflow('studio-settings') }] : []),
     { id: 'profile', title: 'Profile', description: 'Open your profile and gallery workspace.', cta: 'Open profile', run: () => selectTab('studio') },
     { id: 'signout', title: 'Sign out', description: 'End this session. The server revokes every token issued before now.', cta: 'Sign out', run: signOut },

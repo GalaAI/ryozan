@@ -74,6 +74,7 @@ export interface TabItem {
   label: string
   icon?: React.ReactNode
   badge?: number
+  hint?: string
 }
 
 export interface TabBarProps extends Omit<React.HTMLAttributes<HTMLElement>, 'onSelect'> {
@@ -106,6 +107,42 @@ export interface HomeTile {
   onSelect?: () => void
 }
 
+export type DeckCardLook = 'huddl' | 'courier' | 'hustl' | 'codex' | 'club' | 'house'
+
+export interface DeckCardProps {
+  look: DeckCardLook
+  eyebrow: React.ReactNode
+  meta?: React.ReactNode
+  title: React.ReactNode
+  detail?: React.ReactNode
+  rows?: Array<{ label: React.ReactNode; value: React.ReactNode; valueColor?: string }>
+  quote?: React.ReactNode
+  lines?: React.ReactNode[]
+  images?: string[]
+  ctaLabel: React.ReactNode
+  onCta: (trigger: HTMLButtonElement) => void
+  secondaryLabel?: React.ReactNode
+  onSecondary?: () => void
+  style?: React.CSSProperties
+}
+
+export interface CardDeckProps {
+  label: string
+  children?: React.ReactNode
+}
+
+export interface MenuDockProps {
+  tabs: TabItem[]
+  activeId: string
+  onSelect: (id: string) => void
+  accent?: string
+  agentName?: string
+  agentGlyph?: React.ReactNode
+  onAsk?: (text: string) => void
+  onOpenAgent?: () => void
+  disabled?: boolean
+}
+
 export interface HomeScreenProps {
   role: 'staff' | 'collector'
   title: React.ReactNode
@@ -114,6 +151,8 @@ export interface HomeScreenProps {
   onOpenAccount?: () => void
   headerAction?: React.ReactNode
   pass?: Omit<SessionPassProps, 'railVariant'>
+  deck?: Array<DeckCardProps & { id: string }>
+  deckLabel?: string
   tiles?: HomeTile[]
   today?: ScheduleEntry[]
   galaLine?: React.ReactNode
@@ -150,6 +189,8 @@ export interface PortalShellProps {
   onOpenAgent?: () => void
   overlays?: React.ReactNode
   header?: React.ReactNode
+  onAskAgent?: (text: string) => void
+  agentBusy?: boolean
   field?: boolean
   children?: React.ReactNode
 }
@@ -298,6 +339,9 @@ export const SessionPass: React.ComponentType<SessionPassProps>
 export const QuickTile: React.ComponentType<QuickTileProps>
 export const AgentMark: React.ComponentType<AgentMarkProps>
 export const TabBar: React.ComponentType<TabBarProps>
+export const CardDeck: React.ComponentType<CardDeckProps>
+export const DeckCard: React.ComponentType<DeckCardProps>
+export const MenuDock: React.ComponentType<MenuDockProps>
 export const HomeScreen: React.ComponentType<HomeScreenProps>
 export const AccountMenu: React.ComponentType<AccountMenuProps>
 export const PortalShell: React.ComponentType<PortalShellProps>
@@ -346,3 +390,67 @@ export interface MetaListProps extends React.HTMLAttributes<HTMLDivElement> {
   rows: Array<{ label: React.ReactNode; value: React.ReactNode; valueColor?: string }>
 }
 export declare function MetaList(props: MetaListProps): React.JSX.Element
+
+// ── studio website (packages/ui/src/site) ──
+export type SitePartKind =
+  | 'hero' | 'story' | 'words' | 'artists' | 'gallery' | 'photo' | 'flash' | 'booking' | 'reviews' | 'faq' | 'visit'
+export interface SiteItem { title: string; words: string }
+export interface SitePart {
+  id: string
+  kind: SitePartKind
+  title: string
+  words: string
+  button: string
+  photo: string
+  photos: string[]
+  items: SiteItem[]
+}
+export interface SitePageData { slug: string; name: string; parts: SitePart[] }
+export interface SiteLook {
+  theme: 'ink' | 'sage' | 'plaster'
+  accent: 'vermilion' | 'gold' | 'reed' | 'sky' | 'oxblood'
+  letters: 'grotesk' | 'tallboy' | 'oswald' | 'poppins'
+  corners: 'square' | 'soft' | 'round'
+}
+export interface SiteData { version: 1; look: SiteLook; pages: SitePageData[] }
+export interface SiteShop {
+  name: string
+  tagline: string
+  story: string[]
+  address: string
+  phone: string
+  email: string
+  hours: string[]
+  links: Array<{ label: string; url: string }>
+}
+export interface SiteArtist { slug: string; name: string; detail?: string; photo?: string }
+export interface SiteFlash { id: string; title: string; image: string; price?: string }
+export interface SitePageProps {
+  site: SiteData
+  shop: SiteShop
+  slug?: string
+  artists: SiteArtist[]
+  flash: SiteFlash[]
+  editing?: { picked: string | null; onPick: (partId: string) => void }
+  onNavigate?: (href: string, event: React.MouseEvent<HTMLAnchorElement>) => void
+}
+export declare function SitePage(props: SitePageProps): React.JSX.Element
+export interface SiteBuilderProps {
+  site: SiteData
+  onChange: (site: SiteData) => void
+  shop: SiteShop
+  artists: SiteArtist[]
+  flash: SiteFlash[]
+  onUpload: (file: File) => Promise<string>
+  onPublish: () => void
+  onBack: () => void
+  status: React.ReactNode
+  publishing?: boolean
+  canPublish: boolean
+  gaps?: string[]
+  liveHref?: string
+}
+export declare function SiteBuilder(props: SiteBuilderProps): React.JSX.Element
+export declare function startingSite(shop: SiteShop, photos?: { hero?: string; gallery?: string[] }): SiteData
+export declare function siteGaps(site: SiteData, shop: SiteShop): string[]
+export declare function pagePath(slug: string): string

@@ -36,7 +36,7 @@ import httpx
 from sqlalchemy import or_, select
 
 from app.constants.timezones import shop_timezone
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.routes import ROUTES
 from app.services.email_foundry import (
     STARSEED_TILE_URL,
@@ -915,6 +915,16 @@ async def _send_via_resend(
     except Exception as exc:
         logger.error("Resend send failed to %s: %s", to, exc)
         return False, None, str(exc)[:200]
+
+
+def email_ready(settings: Settings | None = None) -> bool:
+    """True when this install has a way to send email. Screens say so instead of promising mail that never leaves."""
+    current = settings or get_settings()
+    return bool(
+        (current.SENDGRID_API_KEY or "").strip()
+        or (current.RESEND_API_KEY or "").strip()
+        or (current.SMTP_USER and current.SMTP_PASSWORD)
+    )
 
 
 async def _send_via_smtp(
