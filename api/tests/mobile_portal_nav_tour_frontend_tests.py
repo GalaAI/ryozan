@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MOBILE_PORTAL = ROOT / "app" / "src" / "pages" / "dashboard" / "MobilePortalHome.tsx"
+AGENT_CARD_HANDS = ROOT / "app" / "src" / "lib" / "agent-card-hands.ts"
 GALA_PANEL = ROOT / "app" / "src" / "components" / "GalaPanel.tsx"
 API_CLIENT = ROOT / "app" / "src" / "lib" / "api.ts"
 DASHBOARD_STYLES = ROOT / "app" / "src" / "styles" / "dashboard.css"
@@ -24,6 +25,7 @@ class MobilePortalNavTourFrontendTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.portal = MOBILE_PORTAL.read_text(encoding="utf-8")
+        cls.agent_card_hands = AGENT_CARD_HANDS.read_text(encoding="utf-8")
         cls.gala_panel = GALA_PANEL.read_text(encoding="utf-8")
         cls.api_client = API_CLIENT.read_text(encoding="utf-8")
         cls.styles = DASHBOARD_STYLES.read_text(encoding="utf-8")
@@ -73,7 +75,10 @@ class MobilePortalNavTourFrontendTests(unittest.TestCase):
         self.assertIn("pointer-events: auto", self.styles)
 
     def test_workflow_height_has_one_owner_and_pos_cannot_override_it(self):
-        self.assertIn('placement="full"', self.portal)
+        # The sheet's height is owned by AgentChatSheet's placement alone, and
+        # every thread opens as a page that fills the shell.
+        self.assertIn('placement="page"', self.portal)
+        self.assertNotIn("placement={hubWorkflowActive ? 'page' : 'full'}", self.portal)
         self.assertNotIn("dockedTop=", self.portal)
         self.assertNotIn("compactAgentWorkflow", self.portal)
         self.assertNotIn(
@@ -84,6 +89,65 @@ class MobilePortalNavTourFrontendTests(unittest.TestCase):
             ".ryozan-agent-chat-sheet:has(.ryozan-hub-workflow-card--pos .pos-numpad-wrap)",
             self.styles,
         )
+
+    def test_thread_pages_draw_no_second_frame(self):
+        # Full-surface cards fill the page thread: no frame and no inner scroller.
+        self.assertIn("max-height: none", self.styles)
+        self.assertIn(".ryozan-agent-chat-sheet--page .ryozan-mercury-action-card {", self.styles)
+        self.assertIn(".ryozan-agent-chat-sheet--page .artist-deposit-activity--workflow {", self.styles)
+
+    def test_courier_requested_options_are_approval_buttons(self):
+        # Staff see the requested times as the approval card's buttons, once.
+        # A tap picks the time; only "Approve" sends anything to the collector.
+        courier = (ROOT / "app/src/pages/dashboard/CourierLayout.tsx").read_text(encoding="utf-8")
+        self.assertIn("requestedSlots={slotsAsButtons ? [] :", courier)
+        thread_page = self.portal.split("function CourierThreadPage(", 1)[1].split("\nfunction ", 1)[0]
+        approval = self.portal.split("function useThreadApproval(", 1)[1].split("\nfunction ", 1)[0]
+        self.assertIn("slotsAsButtons={Boolean(approval.panel)}", thread_page)
+        self.assertIn("{approval.panel}", thread_page)
+        self.assertIn("<BookingApprovalPanel", approval)
+        self.assertIn("canApproveBooking(staff.role, staff.id, booking.artist_id)", approval)
+        self.assertIn("isCollector ? undefined : { role, id: user?.id }", self.portal)
+        # Shell rules: no nested frame in a page thread; hover only for a mouse.
+        self.assertIn("bare\n        onApproved", approval)
+        approval_card = (ROOT / "packages/ui/src/components/BookingApprovalCard.tsx").read_text(encoding="utf-8")
+        self.assertIn("style={bare ? bareShell : shell}", approval_card)
+        # Times are the design system's selectable pill, not a private button.
+        self.assertIn("import { Chip, ChipGroup } from './Chip';", approval_card)
+        self.assertNotIn("function SlotButton", approval_card)
+        self.assertNotIn("onMouseEnter", approval_card)
+
+    def test_clients_and_staff_share_one_courier_thread_screen(self):
+        # One screen, whoever opens it. Its composer only sends to the thread;
+        # Mercury opens on its own sheet, so nothing typed there reaches a client.
+        self.assertEqual(self.portal.count("<CourierThreadPage"), 1)
+        self.assertIn("const threadId = selectedMercuryConversationId", self.portal)
+        self.assertNotIn("MercuryConversationCard", self.portal)
+        self.assertNotIn("sendMercuryCollectorMessage", self.portal)
+        self.assertIn("onClick={() => askMercuryAbout(openThread)}", self.portal)
+
+    def test_booking_request_state_light_wraps_the_corners(self):
+        # The status is the Phosphor panel edge (Ark LW-01): an inset edge on a
+        # layer with the card radius, so it hugs the outside left edge and tapers
+        # around the corners. No separate bar inside the card.
+        card = (ROOT / "packages/ui/src/components/BookingRequestCard.tsx").read_text(encoding="utf-8")
+        self.assertIn("data-ryozan-state-led={status}", card)
+        self.assertIn("boxShadow: `inset ${LED_W}px 0 0 ${ledColor}`", card)
+        self.assertIn("borderRadius: (booky ? 19 : 8) + 1", card)
+        self.assertIn("inset: -1,", card)
+        self.assertNotIn("alignSelf: 'stretch'", card)
+
+    def test_booking_request_state_light_glow_breathes_softly(self):
+        # The glow is softer (8% wash) and breathes slowly; the edge stays steady
+        # and the breath stops for people who turn off motion.
+        card = (ROOT / "packages/ui/src/components/BookingRequestCard.tsx").read_text(encoding="utf-8")
+        css = (ROOT / "packages/ui/src/tokens/scene-compat.css").read_text(encoding="utf-8")
+        self.assertIn("const LED_BEAM_MIX = 8;", card)
+        self.assertIn('className="ryozan-state-led__beam"', card)
+        self.assertIn("@keyframes ryozan-state-led-breathe", css)
+        self.assertIn("animation: ryozan-state-led-breathe 6s ease-in-out infinite;", css)
+        reduced = css.split("@media (prefers-reduced-motion: reduce)", 1)[1]
+        self.assertIn(".ryozan-state-led__beam", reduced)
 
     def test_authenticated_portal_ai_uses_the_role_correct_home_agent(self):
         self.assertIn("const canUsePortalAi = Boolean(user)", self.portal)

@@ -17,7 +17,8 @@ export function collectorDepositCards(messages: readonly ConversationMessage[]):
 
 /** When the request came in, on the reader's own clock. Never an update or appointment time. */
 export function formatBookingReceived(createdAt: string | null | undefined): string {
-  if (!createdAt || !Number.isFinite(Date.parse(createdAt))) return 'Received time unavailable'
+  // A time with no zone could be read as the wrong hour, so it is not shown.
+  if (!createdAt || !/(?:Z|[+-]\d\d:?\d\d)$/.test(createdAt) || !Number.isFinite(Date.parse(createdAt))) return 'Received time unavailable'
   return `Received ${new Date(createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}`
 }
 

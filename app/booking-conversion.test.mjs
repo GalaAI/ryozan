@@ -13,6 +13,22 @@ import { renderToStaticMarkup } from 'react-dom/server'
 // Extend the existing synthetic conversion harness with the staff intake
 // projection. Render the actual shared Courier/Booky card with no API calls.
 const nativeRequire = createRequire(import.meta.url)
+// The card itself ships in @ryozan/ui; load the installed package source the app renders.
+function loadUiModule(path, deps = {}) {
+  const exports = {}
+  runInNewContext(ts.transpileModule(readFileSync(new URL(`./node_modules/@ryozan/ui/src/${path}`, import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, { exports, require: name => {
+    if (name === 'react' || name === 'react/jsx-runtime') return nativeRequire(name)
+    return deps[name] ?? {}
+  } })
+  return exports
+}
+function loadBookingRequestCard() {
+  const tokens = loadUiModule('tokens/index.ts')
+  const badge = loadUiModule('components/Badge.tsx', { '../tokens': tokens })
+  return { ...loadUiModule('components/BookingRequestCard.tsx', { '../tokens': tokens, './Badge': badge }), StatusText: badge.StatusText }
+}
 function loadRequestedDateViews() {
   const pricing = {}
   runInNewContext(ts.transpileModule(readFileSync(new URL('./src/lib/format.ts', import.meta.url), 'utf8'), {
@@ -25,7 +41,7 @@ function loadRequestedDateViews() {
   }).outputText, { exports: card, require: name => {
     if (name === 'react' || name === 'react/jsx-runtime') return nativeRequire(name)
     if (name === '../../lib/format') return pricing
-    if (name === '../../components/ui/StatusBadge') return { default: () => null }
+    if (name === '@ryozan/ui') return loadBookingRequestCard()
     return {}
   } })
   const portal = readFileSync(new URL('./src/pages/dashboard/MobilePortalHome.tsx', import.meta.url), 'utf8')

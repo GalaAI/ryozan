@@ -97,7 +97,7 @@ class ArtistConnectionsFrontendTests(unittest.TestCase):
             "onOpenConnections={canUseArtistConnections ? () => openArtistConnections() : undefined}", self.portal
         )
         self.assertIn('data-tour="connections"', self.portal)
-        self.assertIn("Stripe · Google · Pinterest · Email", self.portal)
+        self.assertIn("Card payments · Google calendar · Email", self.portal)
 
     def test_connections_controls_are_phone_sized_and_pos_is_a_handoff(self):
         self.assertIn(".ryozan-artist-connections", self.styles)

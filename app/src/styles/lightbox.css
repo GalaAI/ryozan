@@ -100,8 +100,8 @@
 
 .lightbox-download:hover {
   background: var(--panel-border);
-  border-color: var(--gold, #faae15);
-  color: var(--gold, #faae15);
+  border-color: var(--gold-vibrant);
+  color: var(--gold-vibrant);
 }
 
 .lightbox-download:disabled {

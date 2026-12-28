@@ -57,8 +57,6 @@ export { TextArea } from './components/TextArea';
 export type { TextAreaProps } from './components/TextArea';
 
 
-export { TextArea } from './components/TextArea';
-export type { TextAreaProps } from './components/TextArea';
 
 export { Checkbox } from './components/Checkbox';
 export type { CheckboxProps } from './components/Checkbox';
@@ -156,3 +154,6 @@ export type {
 export * from './screens';
 
 // ── host boundaries ───────────────────────────────────────
+
+export { ProductGallery } from './components/ProductGallery';
+export type { ProductGalleryProps, ProductGalleryPhoto } from './components/ProductGallery';

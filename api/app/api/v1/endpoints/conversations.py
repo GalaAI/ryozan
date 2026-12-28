@@ -1283,7 +1283,7 @@ async def upload_attachment(
     request: Request,
     conversation_id: UUID,
     file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """
@@ -1330,7 +1330,7 @@ async def save_attachment(
     conversation_id: UUID,
     message_id: UUID,
     index: int,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     """One photo or video from a message, for someone in the conversation to save to their own device."""

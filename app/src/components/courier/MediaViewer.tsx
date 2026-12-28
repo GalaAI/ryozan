@@ -43,6 +43,7 @@ export function MediaViewer({ message, media, index, onIndex, onClose }: {
   const getFileRef = useRef(getFile)
   useEffect(() => { getFileRef.current = getFile })
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- each photo starts with its own save button
     setSave('idle')
     // Says "Save to Photos" only where that is what the button does.
     setPhone(sharesFiles(new File([''], 'a.jpg', { type: 'image/jpeg' })))

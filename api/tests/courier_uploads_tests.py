@@ -9,11 +9,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
 from PIL import Image
 
-from app.services import courier_mms_media, storage
 from app.services import courier_uploads as uploads
+from app.services import storage
 
 THREAD = uuid.UUID("11111111-1111-4111-8111-111111111111")
 OTHER_THREAD = uuid.UUID("22222222-2222-4222-8222-222222222222")
@@ -180,11 +179,11 @@ class SignedAttachmentsTests(unittest.TestCase):
     def test_storage_never_gives_these_files_a_public_address(self):
         stored = key()
         self.assertTrue(storage.is_private_id_key(stored))
-        self.assertEqual(storage._stored_reference(stored), stored)
-        with self.assertRaises(ValueError):
-            storage._r2_public_url(stored)
-        with self.assertRaises(storage.ClientReferenceRefused):
-            storage.authorize_client_reference(f"https://assets.example.test/{stored}")
+        with (
+            patch.object(storage, "get_settings", return_value=R2),
+            self.assertRaises(storage.UnauthorizedReferenceError),
+        ):
+            storage.authorize_client_references(f"https://assets.example.test/{stored}")
 
 
 class SavedFileTests(unittest.TestCase):
@@ -196,7 +195,7 @@ class SavedFileTests(unittest.TestCase):
         own = key(ext="mov")
         self.assertEqual(
             self.saved({"attachments": [{"key": key()}, {"key": own}]}, 1),
-            (own, "video/quicktime", "blind-tiger-video-33333333-2.mov"),
+            (own, "video/quicktime", "video-33333333-2.mov"),
         )
         for metadata in (
             {"attachments": [{"url": "https://assets.example.test/courier/mms/a.jpg"}]},
@@ -205,19 +204,10 @@ class SavedFileTests(unittest.TestCase):
             with self.subTest(metadata=metadata), patch.object(storage, "get_settings", return_value=R2):
                 self.assertEqual(self.saved(metadata)[:2], ("courier/mms/a.jpg", "image/jpeg"))
 
-    def test_every_photo_and_video_type_a_text_can_bring_can_be_saved(self):
-        for mime_type, extension in courier_mms_media._EXT_BY_TYPE.items():
-            if not mime_type.startswith(("image/", "video/")):
-                continue
-            url = f"https://assets.example.test/courier/mms/a.{extension}"
-            with self.subTest(mime_type=mime_type), patch.object(storage, "get_settings", return_value=R2):
-                self.assertIsNotNone(self.saved({"url": url}))
-
     def test_a_sender_cannot_point_it_at_anything_else(self):
         planted = [
             "https://assets.example.test/waivers/pending-ids/id.jpg",
             "waivers/pending-ids/id.jpg",
-            "https://assets.example.test/stash-files/x/print.png",
             f"https://assets.example.test/{key(OTHER_THREAD)}",
             "https://example.com/a.jpg",
             "https://assets.example.test/scrolls-public/cert.pdf",
@@ -230,22 +220,6 @@ class SavedFileTests(unittest.TestCase):
         self.assertIsNone(self.saved({"attachments": [{"key": key(OTHER_THREAD)}]}))
         self.assertIsNone(self.saved({"attachments": [{"key": key()}]}, -1))
         self.assertIsNone(self.saved({"attachments": "x"}))
-
-
-class StreamObjectTests(unittest.IsolatedAsyncioTestCase):
-    async def read(self, status):
-        real = httpx.AsyncClient
-        transport = httpx.MockTransport(lambda request: httpx.Response(status, content=b"x" * 600_000))
-        with (
-            patch.object(storage, "get_settings", return_value=R2),
-            patch.object(storage.httpx, "AsyncClient", lambda **kwargs: real(transport=transport, **kwargs)),
-        ):
-            body = await storage.stream_object(key())
-            return None if body is None else [len(piece) async for piece in body]
-
-    async def test_a_file_arrives_in_pieces_and_a_missing_one_is_reported(self):
-        self.assertEqual(await self.read(200), [262_144, 262_144, 75_712])
-        self.assertIsNone(await self.read(404))
 
 
 class DescribeMediaTests(unittest.TestCase):

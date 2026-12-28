@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { Booking, Conversation, User } from '../../lib/api'
+import { collectorHomeBookingAction } from '../../lib/collectorHomeBookingAction'
+import { useCollectorHomeOffer } from '../../lib/useCollectorHomeOffer'
+import { ROUTES } from '../../lib/routes'
 import { formatCustomerPrice } from '../../lib/format'
 import { compileTemplate, type Values } from './template'
 import source from './home-workspace.html?raw'
@@ -11,6 +14,7 @@ export interface HomeWorkspaceProps {
   onSelectTab: (tab: string) => void
   onOpenThread?: (id: string) => void
   onOpenBooking?: (id: string) => void
+  onOpenCollectorBooking?: (destination: string) => void
 }
 
 const text = (value: string | null | undefined) => value?.trim() || 'Not provided'
@@ -54,7 +58,7 @@ ${HOME} > div > div > div{height:auto!important;flex:0 0 auto!important;overflow
 /** The former generic user card cannot represent the approved role-specific Home.
  * Reuse the safe DC renderer and source Home calendar/session/inbox hierarchy;
  * only local selection and existing navigation replace prototype callbacks. */
-export default function HomeWorkspace({user,bookings,inbox,onSelectTab,onOpenThread,onOpenBooking}: HomeWorkspaceProps) {
+export default function HomeWorkspace({user,bookings,inbox,onSelectTab,onOpenThread,onOpenBooking,onOpenCollectorBooking}: HomeWorkspaceProps) {
   const compiled = useMemo(()=>compileTemplate(source),[])
   const [selectedDay,setSelectedDay] = useState(()=>dateKey(new Date()))
   const [calendarMonth,setCalendarMonth] = useState(()=>new Date(new Date().getFullYear(),new Date().getMonth(),1,12))
@@ -63,8 +67,16 @@ export default function HomeWorkspace({user,bookings,inbox,onSelectTab,onOpenThr
   const collector = user.role === 'collector'
   const price = (amount: number | null) => collector && amount !== null && Number.isFinite(amount) ? formatCustomerPrice(amount) : money(amount)
   const dayBookings = bookings.filter(booking=>booking.scheduled_date?.slice(0,10)===selectedDay)
-  const session = collector ? bookings.filter(booking=>!!bookingDate(booking)).sort((a,b)=>(a.scheduled_date ?? '').localeCompare(b.scheduled_date ?? '')).find(booking=>(booking.scheduled_date ?? '').slice(0,10)>=dateKey(new Date())) ?? bookings[0] : dayBookings[sessionIndex % Math.max(1,dayBookings.length)]
-  const sessionDate = bookingDate(session)
+  const activeCollectorBookings = collector ? bookings.filter(booking=>['pending','quoted','confirmed'].includes(booking.status.toLowerCase())) : []
+  const session = collector ? activeCollectorBookings.filter(booking=>!!bookingDate(booking)).sort((a,b)=>(a.scheduled_date ?? '').localeCompare(b.scheduled_date ?? '')).find(booking=>(booking.scheduled_date ?? '').slice(0,10)>=dateKey(new Date())) ?? activeCollectorBookings.find(booking=>!bookingDate(booking)) : dayBookings[sessionIndex % Math.max(1,dayBookings.length)]
+  const homeOffer = useCollectorHomeOffer(collector ? session : undefined)
+  const collectorAction = collector && session ? collectorHomeBookingAction(session, homeOffer) : null
+  const offeredSlot = homeOffer?.slot
+  const sessionDate = collectorAction?.title === 'Booking offer'
+    ? offeredSlot ? new Date(`${offeredSlot.date}T12:00:00`) : null
+    : collectorAction?.title === 'Booking request' ? null : bookingDate(session)
+  const sessionTime = collectorAction?.title === 'Booking offer' ? offeredSlot?.time
+    : collectorAction?.title === 'Booking request' ? null : session?.scheduled_time
   const deposit = session ? `${price(session.deposit_amount)} · ${session.deposit_paid?'paid':'not paid'}` : 'Not provided'
   const estimate = session ? `${price(session.estimated_total)} estimated total` : 'Not provided'
   const openBooking = () => session && onOpenBooking ? onOpenBooking(session.id) : onSelectTab('books')
@@ -83,8 +95,9 @@ export default function HomeWorkspace({user,bookings,inbox,onSelectTab,onOpenThr
   const values: Values = {
     isCollector:collector,isStaff:!collector,agPanelLine:'var(--ag-panel-line)',weldRad:'0 18px 18px 0',stuEmpty:true,stuCtx:[],podColOver:'auto',podCal:true,podPaneFlex:'1',podPaneMinH:'250px',
     loadedBookingsLabel:`${bookings.length} ${bookings.length===1?"booking":"bookings"}`,loadedInboxCount:inbox.length,loadedInboxLabel:`${inbox.length} ${inbox.length===1?"conversation":"conversations"}`,emptyInboxLabel:inbox.length?'':'No conversations loaded.',
-    sessionMonth:sessionDate?.toLocaleDateString('en-US',{month:'short'}) ?? 'No date',sessionDay:sessionDate?.getDate() ?? 'TBD',sessionWeekday:sessionDate?.toLocaleDateString('en-US',{weekday:'long'}) ?? '',sessionTime:session?.scheduled_time?.slice(0,5) ?? 'Not scheduled',sessionStatus:session?text(session.status):'No booking loaded',sessionStyle:session?text(session.style_preference):'Sessions',sessionDescription:session?text(session.description):'No booking loaded',sessionArtist:text(session?.artist_name),sessionWhen:sessionDate?`${sessionDate.toLocaleDateString('en-US')} · ${session?.scheduled_time?.slice(0,5) ?? 'Time not provided'}`:'Not scheduled',sessionPlacement:session?`${text(session.placement)} · ${session.reference_code ?? session.id}`:'Not provided',sessionDeposit:deposit,sessionEstimate:estimate,
-    cphOpenPass:openBooking,cphOpenCourier:()=>onSelectTab('courier'),openSessionThread,cphInbox:rows,cphUnread:`${inbox.reduce((sum,item)=>sum+item.unread_count,0)} unread in loaded set`,
+    sessionMonth:sessionDate?.toLocaleDateString('en-US',{month:'short'}) ?? 'No date',sessionDay:sessionDate?.getDate() ?? 'TBD',sessionWeekday:sessionDate?.toLocaleDateString('en-US',{weekday:'long'}) ?? '',sessionTime:sessionTime?.slice(0,5) ?? 'Not scheduled',sessionStatus:collectorAction?.status ?? (session?text(session.status):'No booking loaded'),sessionStyle:session?text(session.style_preference):'Sessions',sessionDescription:session?text(session.description):'No booking loaded',sessionArtist:text(session?.artist_name),sessionWhen:sessionDate?`${sessionDate.toLocaleDateString('en-US')} · ${sessionTime?.slice(0,5) ?? 'Time not provided'}`:'Not scheduled',sessionPlacement:session?`${text(session.placement)} · ${session.reference_code ?? session.id}`:'Not provided',sessionDeposit:deposit,sessionEstimate:estimate,
+    cphTitle:collectorAction?.title ?? 'Booking',cphActionLabel:collectorAction?.label ?? 'Book a session',
+    cphOpenPass:()=>onOpenCollectorBooking?.(collectorAction?.to ?? ROUTES.BOOK),cphOpenCourier:()=>onSelectTab('courier'),openSessionThread,cphInbox:rows,cphUnread:`${inbox.reduce((sum,item)=>sum+item.unread_count,0)} unread`,
     monthLabel:calendarMonth.toLocaleDateString('en-US',{month:'short',year:'numeric'}),previousMonth:()=>setCalendarMonth(value=>new Date(value.getFullYear(),value.getMonth()-1,1,12)),nextMonth:()=>setCalendarMonth(value=>new Date(value.getFullYear(),value.getMonth()+1,1,12)),
     calSlideX:`${['month','week','day'].indexOf(view)*54}px`,calViews:(['month','week','day'] as const).map(id=>({id,label:id,fg:view===id?'var(--ground)':'var(--ink-mute)',hfg:'var(--gold)',pick:()=>setView(id)})),calMonth:view==='month',calWeek:view==='week',calDay:view==='day',calCells:cells,calWeekCells:Array.from({length:7},(_,index)=>cell(new Date(weekStart.getFullYear(),weekStart.getMonth(),weekStart.getDate()+index,12))),dowLabels:['S','M','T','W','T','F','S'].map((ch,id)=>({id,ch})),selDayMeta:`${selectedDay} · ${dayBookings.length} loaded sessions`,
     agenda:dayBookings.map(booking=>({id:booking.id,dot:'var(--accent-coral)',time:booking.scheduled_time?.slice(0,5) ?? 'Time not provided',title:booking.resolved_name ?? booking.client_name ?? booking.guest_name ?? 'Name not provided',meta:`${booking.status} · ${booking.description}`})),

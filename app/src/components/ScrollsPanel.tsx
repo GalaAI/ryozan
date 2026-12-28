@@ -647,14 +647,9 @@ function SignAllMine({ onSigned }: { onSigned: () => void }) {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [done, setDone] = useState<number | null>(null)
 
-  const load = useCallback(async () => {
-    try {
-      const res = await waiverApi.countersignQueue()
-      setQueue(res.waivers)
-    } catch {
-      setQueue([])
-    }
-  }, [])
+  const load = useCallback(() => waiverApi.countersignQueue()
+    .then((res) => setQueue(res.waivers))
+    .catch(() => setQueue([])), [])
 
   useEffect(() => { void load() }, [load])
 

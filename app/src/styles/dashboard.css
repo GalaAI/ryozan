@@ -10872,7 +10872,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
 }
 
 .rolodex-shell {
-  background: var(--cream);
+  background: var(--color-cream);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -23399,7 +23399,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
 .cp-greeting-name {
   font-family: "KC Tallboy", var(--font-heading);
   font-size: 2.8rem;
-  color: var(--gold);
+  color: var(--gold-vibrant);
   line-height: 1.1;
 }
 

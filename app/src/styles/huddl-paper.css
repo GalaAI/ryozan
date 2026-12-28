@@ -17,7 +17,7 @@
 .huddl-paper,
 [data-ryozan-booking-request] {
   color-scheme: light;
-  --bg: var(--cream);
+  --bg: var(--color-cream);
   --text: #181411;
   --text-light: #181411;
   --text-muted: #5c4d44;
@@ -25,7 +25,7 @@
   --muted: #5c4d44;
   --accent-cream: #181411;
   --cream-rgb: 24, 20, 17;
-  --well: var(--cream);
+  --well: var(--color-cream);
   --bg-dark: rgba(24, 20, 17, 0.045);
   --bg-active: var(--brick-red);
   --panel: rgba(24, 20, 17, 0.035);
@@ -53,18 +53,18 @@
 
 /* Chips set their ink inline, so a picked one needs this to stay readable on brick red. */
 :is(.huddl-bookings-paper, .huddl-paper, [data-ryozan-booking-request]) button[aria-pressed="true"] {
-  color: var(--cream) !important;
+  color: var(--color-cream) !important;
 }
 
 /* On its own over a dark page a card needs solid paper, and the portal's names for the same colors. */
 .huddl-paper,
 [data-ryozan-booking-request] {
-  --panel: var(--cream);
-  --panel-raised: var(--cream);
-  --bg-surface: var(--cream);
+  --panel: var(--color-cream);
+  --panel-raised: var(--color-cream);
+  --bg-surface: var(--color-cream);
   --bg-surface-elevated: rgba(24, 20, 17, 0.05);
-  --surface: var(--cream);
-  --ground: var(--cream);
+  --surface: var(--color-cream);
+  --ground: var(--color-cream);
   --text-secondary: #5c4d44;
   --bone-white: #181411;
   --ink: #181411;
@@ -72,7 +72,7 @@
   --ink-mute: #5c4d44;
   --ink-ghost: #5c4d44;
   --alt-pink: var(--brick-red);
-  --alt-smoke: var(--cream);
+  --alt-smoke: var(--color-cream);
   --accent-coral: var(--brick-red);
   --sig-ok: #245f30;
   --sig-err: color-mix(in srgb, var(--brick-red) 84%, #181411);

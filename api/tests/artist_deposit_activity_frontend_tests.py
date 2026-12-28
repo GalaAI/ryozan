@@ -54,7 +54,7 @@ class ArtistDepositActivityFrontendTests(unittest.TestCase):
         self.assertIn("canViewArtistDeposits", self.mobile)
         self.assertIn("workflow=deposits", self.mobile)
         self.assertIn('<ArtistDepositActivity surface="workflow" />', self.mobile)
-        self.assertIn("+Deposits", self.mobile)
+        self.assertIn("<strong>Deposits</strong>", self.mobile)
 
     def test_phone_styles_keep_deposit_rows_bounded(self):
         self.assertIn(".artist-deposit-summary", self.styles)

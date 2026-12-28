@@ -11,20 +11,22 @@
  */
 
 import { studioTimeZone } from '../../hooks/useStudioSettings'
-import { useEffect, useState, useMemo, useCallback, lazy, Suspense } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState, useMemo, useCallback, lazy, Suspense } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { bookings as bookingsApi, quotes as quotesApi, calendar as calendarApi, artists as artistsApi, conversations as conversationsApi, crm as crmApi, type Booking, type BookingDraftRecord, type BookingLifecycleEvent, type BookingScheduleSuggestion, type QuoteCreate, type QuoteResponse, type CrmPipelineTaskRecord, type ArtistSummary } from '../../lib/api'
 import { useAuthStore } from '../../stores/auth'
 import { ROUTES } from '../../lib/routes'
 import { isAdminRole, isArtistPlusRole } from '../../lib/roles'
-import { formatTime12h, requestedBookingSlots, formatRequestedSlot } from '../../lib/format'
+import { formatTime12h, requestedBookingSlots, formatRequestedSlot, isApprovableStatus, canApproveBooking } from '../../lib/format'
+import { Badge, Button, Chip, ChipGroup, MetaList, PageTitle, Panel, ProductGallery, ReceiptBlock, StatusText, TextArea, TextField, color, space, type BadgeTone } from '@ryozan/ui'
+import BookingApprovalPanel from '../../components/courier/BookingApprovalPanel'
+import { CourierBookingInquiryCard } from './CourierLayout'
 import '../../styles/courier.css'
 // The proxy "Add booking" form (.bkm-proxy-*) and its embedded DayPreference
 // calendar (.day-pref-*) are styled in booking.css. Without this import the
 // form renders as bare full-width inputs and an unstyled calendar.
 import '../../styles/booking.css'
 import { useToast } from '../../components/Toast'
-import StatusBadge from '../../components/ui/StatusBadge'
 import { DayPreference, type DayPreferenceValue } from '../../components/booking/DayPreference'
 
 // Admin-only personal time-blocking panel, code-split so non-admin roles
@@ -144,84 +146,6 @@ function categoryForStatus(status: string): BookingCategory {
   return 'all'
 }
 
-/* ── Inline icons ───────────────────────────── */
-
-const Icons = {
-  search: (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-    </svg>
-  ),
-  calendar: (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
-    </svg>
-  ),
-  clock: (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
-    </svg>
-  ),
-  user: (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-    </svg>
-  ),
-  palette: (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <circle cx="12" cy="12" r="10"/><circle cx="12" cy="8" r="1.5" fill="currentColor"/>
-      <circle cx="8" cy="12" r="1.5" fill="currentColor"/><circle cx="16" cy="12" r="1.5" fill="currentColor"/>
-      <circle cx="12" cy="16" r="1.5" fill="currentColor"/>
-    </svg>
-  ),
-  pin: (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
-    </svg>
-  ),
-  ruler: (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M2 12h5m3 0h4m3 0h5M7 8v8m5-8v8m5-8v8"/>
-    </svg>
-  ),
-  dollar: (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M12 2v20m5-17H9.5a3.5 3.5 0 1 0 0 7h5a3.5 3.5 0 1 1 0 7H7"/>
-    </svg>
-  ),
-  note: (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
-      <polyline points="14,2 14,8 20,8"/>
-    </svg>
-  ),
-  mail: (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
-    </svg>
-  ),
-  phone: (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.362 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>
-    </svg>
-  ),
-  hash: (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/>
-    </svg>
-  ),
-  chevron: (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="m6 9 6 6 6-6"/>
-    </svg>
-  ),
-  empty: (
-    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.3">
-      <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>
-    </svg>
-  ),
-}
-
 /* ── Smart Slot Picker ───────────────────────── */
 
 interface SuggestedSlot {
@@ -324,7 +248,6 @@ function SlotPicker({
 
   // Calendar grid helpers
   const daysInMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 0).getDate()
-  const firstDow    = new Date(calMonth.getFullYear(), calMonth.getMonth(), 1).getDay()
   const today       = new Date().toISOString().slice(0, 10)
 
   // Busy day set for calendar shading
@@ -334,108 +257,118 @@ function SlotPicker({
     () => (selectedDate ? slots.filter((slot) => slot.date === selectedDate) : slots).slice(0, 12),
     [selectedDate, slots],
   )
-  // Venue artists don't use Ryozan's calendar — their scheduling is
+  // Venue artists don't use Ryozan's calendar; their scheduling is
   // handled entirely in their external booking system.
   if (isVenue) {
     return (
-      <div className="bkm-slot-picker" style={{ textAlign: 'center', padding: '20px 12px' }}>
-        <p className="qp-card-note" style={{ margin: 0 }}>
-          This artist books through Venue. Use the Slots composer to propose times manually, or manage scheduling in Venue.
-        </p>
-      </div>
+      <StatusText tone="info" dot={false}>
+        This artist books through Venue. Use the Slots tool to propose times manually, or manage scheduling in Venue.
+      </StatusText>
     )
   }
 
   const preferredDayStr = preferredDate?.slice(0, 10)
+  const monthDays = Array.from({ length: daysInMonth }, (_, i) =>
+    `${calMonth.getFullYear()}-${String(calMonth.getMonth() + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`)
+  const pickableDays = loadingSlots
+    ? []
+    : monthDays.filter((dateStr) => dateStr >= today && (openDays.has(dateStr) || blockedDays.has(dateStr)))
 
   return (
-    <div className="bkm-slot-picker">
-      {/* Mini calendar */}
-      <div className="bkm-slot-cal">
-        <div className="bkm-slot-cal-nav">
-          <button type="button" onClick={() => setCalMonth(m => { const n = new Date(m); n.setMonth(n.getMonth() - 1); return n })}>‹</button>
-          <span>{calMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</span>
-          <button type="button" onClick={() => setCalMonth(m => { const n = new Date(m); n.setMonth(n.getMonth() + 1); return n })}>›</button>
-        </div>
-        <div className="bkm-slot-cal-grid">
-          {['Su','Mo','Tu','We','Th','Fr','Sa'].map(d => (
-            <div key={d} className="bkm-slot-cal-dow">{d}</div>
-          ))}
-          {Array.from({ length: firstDow }).map((_, i) => (
-            <div key={`pad-${i}`} />
-          ))}
-          {Array.from({ length: daysInMonth }).map((_, i) => {
-            const day     = i + 1
-            const dateStr = `${calMonth.getFullYear()}-${String(calMonth.getMonth() + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`
-            const isPast    = dateStr < today
-            const hasOpenSlot = openDays.has(dateStr)
-            const hasBlockedSlot = blockedDays.has(dateStr)
-            const isSelected = dateStr === selectedDate
-            const isPref    = dateStr === preferredDayStr
-
+    <>
+      <ChipGroup label={calMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} aria-label="Month">
+        <Chip onClick={() => setCalMonth((m) => { const n = new Date(m); n.setMonth(n.getMonth() - 1); return n })}>Previous month</Chip>
+        <Chip onClick={() => setCalMonth((m) => { const n = new Date(m); n.setMonth(n.getMonth() + 1); return n })}>Next month</Chip>
+      </ChipGroup>
+      {pickableDays.length > 0 && (
+        <ChipGroup label="Open days" aria-label="Open days">
+          {pickableDays.map((dateStr) => {
+            const day = new Date(`${dateStr}T00:00:00`)
+            const blockedOnly = !openDays.has(dateStr) && blockedDays.has(dateStr)
             return (
-              <button
+              <Chip
                 key={dateStr}
-                type="button"
-                disabled={isPast || (!loadingSlots && !hasOpenSlot && !hasBlockedSlot)}
-                className={[
-                  'bkm-slot-cal-day',
-                  isPast || (!loadingSlots && !hasOpenSlot && !hasBlockedSlot) ? 'disabled' : '',
-                  hasOpenSlot      ? 'busy'     : '',
-                  !hasOpenSlot && hasBlockedSlot ? 'blocked' : '',
-                  isPref           ? 'preferred': '',
-                  isSelected       ? 'selected' : '',
-                ].filter(Boolean).join(' ')}
-                onClick={() => setSelectedDate(prev => prev === dateStr ? null : dateStr)}
-                title={isPref ? 'Client preferred date' : undefined}
+                selected={dateStr === selectedDate}
+                title={dateStr === preferredDayStr ? 'Client preferred date' : undefined}
+                onClick={() => setSelectedDate((prev) => (prev === dateStr ? null : dateStr))}
               >
-                {day}
-                {isPref && <span className="bkm-slot-cal-pref-dot" />}
-              </button>
+                {day.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' })}
+                {dateStr === preferredDayStr ? ' · preferred' : ''}
+                {blockedOnly ? ' · blocked' : ''}
+              </Chip>
             )
           })}
-        </div>
-      </div>
-
-      {/* Suggested slots */}
-      <div className="bkm-slot-suggestions">
-        <div className="bkm-edit-label">
-          {loadingSlots ? 'Finding openings...' : `${visibleSlots.length || 0} server-verified slot${visibleSlots.length !== 1 ? 's' : ''} · ${duration >= 60 ? `${duration/60}h` : `${duration}m`} session`}
-        </div>
-        {!calendarConnected && !loadingSlots && (
-          <p className="bkm-slot-empty" style={{ color: 'var(--gold-vibrant)', opacity: 0.85 }}>
-            Google Calendar not connected for this artist. Slots below use Ryozan booking rules and local booking conflicts only.
-          </p>
-        )}
-        {slotError && !loadingSlots && (
-          <p className="bkm-slot-empty" style={{ color: 'var(--danger)', opacity: 0.9 }}>{slotError}</p>
-        )}
-        {visibleSlots.length === 0 && !loadingSlots && !slotError && (
-          <p className="bkm-slot-empty">please select a different date</p>
-        )}
-        <div className="bkm-slot-options">
-          {visibleSlots.map(slot => (
-            <button
+        </ChipGroup>
+      )}
+      <StatusText tone="neutral" dot={false}>
+        {loadingSlots
+          ? 'Finding openings...'
+          : `${visibleSlots.length} server-verified slot${visibleSlots.length !== 1 ? 's' : ''} · ${bookingDurationLabel(duration)} session`}
+      </StatusText>
+      {!calendarConnected && !loadingSlots && (
+        <StatusText tone="pending">
+          Google Calendar not connected for this artist. Slots use Ryozan booking rules and local booking conflicts only.
+        </StatusText>
+      )}
+      {slotError && !loadingSlots && <StatusText tone="danger">{slotError}</StatusText>}
+      {visibleSlots.length === 0 && !loadingSlots && !slotError && (
+        <StatusText tone="neutral" dot={false}>Pick a different date</StatusText>
+      )}
+      {visibleSlots.length > 0 && (
+        <ChipGroup label="Openings" aria-label="Openings">
+          {visibleSlots.map((slot) => (
+            <Chip
               key={`${slot.date}-${slot.time}`}
-              type="button"
-              className={`bkm-slot-option${selectedSlot?.date === slot.date && selectedSlot?.time === slot.time ? ' selected' : ''}`}
+              selected={selectedSlot?.date === slot.date && selectedSlot?.time === slot.time}
               onClick={() => {
                 setSelectedSlot(slot)
                 onDurationChange(slot.duration_minutes)
                 onSelect(slot.date, slot.time, slot.duration_minutes)
               }}
             >
-              <span className="bkm-slot-option-label">{slot.label}</span>
-              <span className="bkm-slot-option-dur">{slot.duration_minutes >= 60 ? `${slot.duration_minutes/60}h` : `${slot.duration_minutes}m`}</span>
-            </button>
+              {slot.label} · {bookingDurationLabel(slot.duration_minutes)}
+            </Chip>
           ))}
-        </div>
-      </div>
-    </div>
+        </ChipGroup>
+      )}
+    </>
   )
 }
 
 /* ── Helpers ─────────────────────────────────── */
+
+const pageStyle = { background: 'var(--color-cream)', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: space.s4, padding: space.s6, maxWidth: '64rem' } as const
+const panelStyle = { gap: space.s3, padding: space.s4 } as const
+
+function bookingTone(status: string): BadgeTone {
+  switch (status) {
+    case 'pending': return 'pending'
+    case 'quoted': return 'info'
+    case 'confirmed': return 'ok'
+    case 'completed': return 'gold'
+    case 'cancelled': return 'danger'
+    default: return 'neutral'
+  }
+}
+
+function quoteColor(status: string): string | undefined {
+  switch (status) {
+    case 'accepted': return color.ok
+    case 'viewed': return color.info
+    case 'expired': return undefined
+    default: return color.pending
+  }
+}
+
+function depositHoldLabel(status: string): string {
+  switch (status) {
+    case 'authorized': return 'Active'
+    case 'captured': return 'Captured'
+    case 'reauthorization_required': return 'Reauthorization needed'
+    case 'released': return 'Released'
+    default: return status.replace(/_/g, ' ')
+  }
+}
 
 function formatDate(iso: string | null): string {
   if (!iso) return '-'
@@ -512,6 +445,32 @@ function hasScheduleOverlap(a: Booking, b: Booking): boolean {
 
 /* ── Component ──────────────────────────────── */
 
+// ProductGallery shows at most 8 photos, so longer reference lists page through 8 at a time.
+const REFERENCE_PAGE_SIZE = 8
+
+function PagedReferences({ title, urls, altPrefix }: { title: string; urls: string[]; altPrefix: string }) {
+  const [page, setPage] = useState(0)
+  const pageCount = Math.max(1, Math.ceil(urls.length / REFERENCE_PAGE_SIZE))
+  const current = Math.min(page, pageCount - 1)
+  const start = current * REFERENCE_PAGE_SIZE
+  const visible = urls.slice(start, start + REFERENCE_PAGE_SIZE)
+  return (
+    <>
+      {pageCount > 1 && (
+        <ChipGroup label={`References ${start + 1}-${start + visible.length} of ${urls.length}`}>
+          {Array.from({ length: pageCount }, (_, index) => (
+            <Chip key={index} selected={index === current} onClick={() => setPage(index)}>{`Page ${index + 1}`}</Chip>
+          ))}
+        </ChipGroup>
+      )}
+      <ProductGallery
+        title={title}
+        photos={visible.map((url, i) => ({ url: imageThumb(url, 'w800'), alt: `${altPrefix} ${start + i + 1}` }))}
+      />
+    </>
+  )
+}
+
 export default function BookingsManager() {
   const user = useAuthStore((s) => s.user)
   const effectiveRole = useAuthStore((s) => s.effectiveRole)
@@ -519,14 +478,9 @@ export default function BookingsManager() {
   const navigate = useNavigate()
   const [openingThreadId, setOpeningThreadId] = useState<string | null>(null)
 
-  // Approval happens in the booking's thread: open it with the chosen time (or
-  // none, to message first) and the approval card ready to confirm.
-  const openApprovalThread = async (
-    booking: Booking,
-    slot: { date: string; time: string } | null,
-    custom = false,
-    duration?: number,
-  ) => {
+  // Approval happens right here on the inquiry card. Reply opens the booking's
+  // own Courier thread so the collector sees the message in their thread.
+  const openReplyThread = async (booking: Booking) => {
     setOpeningThreadId(booking.id)
     try {
       let convId = booking.conversation_id
@@ -535,13 +489,7 @@ export default function BookingsManager() {
         setAllBookings((prev) => prev.map((bk) => (bk.id === booking.id ? { ...bk, conversation_id: convId } : bk)))
       }
       navigate(`${ROUTES.COURIER}?convo=${encodeURIComponent(convId)}`, {
-        state: {
-          conversationId: convId,
-          approveBookingId: booking.id,
-          approveSlot: slot,
-          approveCustom: custom,
-          approveDuration: duration ?? null,
-        },
+        state: { conversationId: convId },
       })
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Could not open the booking thread')
@@ -570,6 +518,16 @@ export default function BookingsManager() {
   const [activeTab, setActiveTab] = useState<BookingCategory>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  // A request approved here keeps its row and receipt (and any deposit link)
+  // in view until staff collapse it, even after its status leaves the tab.
+  const [heldApprovalId, setHeldApprovalId] = useState<string | null>(null)
+  // Bumped after an inline quote or slot proposal saves, so the approval card
+  // reloads its deposit defaults instead of approving with the old amount.
+  const [approvalRev, setApprovalRev] = useState<Record<string, number>>({})
+  const refreshApprovalDefaults = (bookingId: string) => {
+    if (heldApprovalId === bookingId) return
+    setApprovalRev((p) => ({ ...p, [bookingId]: (p[bookingId] ?? 0) + 1 }))
+  }
   const [updatingId, setUpdatingId] = useState<string | null>(null)
 
   // Inline editing state (keyed by booking id)
@@ -604,6 +562,14 @@ export default function BookingsManager() {
 
   // Lightbox for reference images
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
+  const lightboxRef = useRef<HTMLDivElement>(null)
+  const [slotDraftDate, setSlotDraftDate] = useState<Record<string, string>>({})
+  const [slotDraftTime, setSlotDraftTime] = useState<Record<string, string>>({})
+
+  // References open inline at the top of the page; bring that panel into view.
+  useEffect(() => {
+    if (lightboxUrl) lightboxRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [lightboxUrl])
 
   // Admin/founder act-as proxy booking form
   const canProxyBook = isAdminRole(effectiveRole)
@@ -937,7 +903,7 @@ export default function BookingsManager() {
     // Category filter
     if (activeTab !== 'all') {
       const statuses = CATEGORY_STATUSES[activeTab]
-      result = result.filter((b) => statuses.includes(b.status))
+      result = result.filter((b) => statuses.includes(b.status) || b.id === heldApprovalId)
     }
 
     // Search
@@ -953,7 +919,11 @@ export default function BookingsManager() {
     }
 
     return result
-  }, [visibleBookingBase, activeTab, searchQuery])
+  }, [visibleBookingBase, activeTab, searchQuery, heldApprovalId])
+
+  useEffect(() => {
+    if (heldApprovalId && expandedId !== heldApprovalId) setHeldApprovalId(null)
+  }, [expandedId, heldApprovalId])
 
   /* ── Status counts ──────────────── */
 
@@ -1113,6 +1083,7 @@ export default function BookingsManager() {
           setEditNotes(p => { const n = { ...p }; delete n[bookingId]; return n })
           await completePipelineTaskForBooking(bookingId)
 
+          refreshApprovalDefaults(bookingId)
           toast.success('Quote proposal sent in conversation!')
         } catch (err: unknown) {
           toast.error(err instanceof Error ? err.message : 'Failed to send quote proposal')
@@ -1154,6 +1125,7 @@ export default function BookingsManager() {
           setProposedSlots(p => { const n = { ...p }; delete n[bookingId]; return n })
           setEditNotes(p => { const n = { ...p }; delete n[bookingId]; return n })
           await completePipelineTaskForBooking(bookingId)
+          refreshApprovalDefaults(bookingId)
           toast.success('Slot proposal sent! Client will pick a time.')
         } catch (err: unknown) {
           toast.error(err instanceof Error ? err.message : 'Failed to send slot proposal')
@@ -1205,6 +1177,7 @@ export default function BookingsManager() {
         )
         setBookingQuotes((prev) => ({ ...prev, [bookingId]: [quote, ...(prev[bookingId] || [])] }))
         await completePipelineTaskForBooking(bookingId)
+        refreshApprovalDefaults(bookingId)
         toast.success('Sent! Client will receive an email.')
       } catch (err: unknown) {
         toast.error(err instanceof Error ? err.message : 'Failed to send')
@@ -1253,6 +1226,12 @@ export default function BookingsManager() {
       toast.error('Choose a date and time before saving')
       return
     }
+    // A deposit-pending booking moves by re-approval: the collector's old link
+    // stops working and the new terms go to them, so staff confirm first.
+    const reapproves = booking.status === 'quoted' && !booking.deposit_paid
+    if (reapproves && !confirm('The deposit is still pending. Saving sends the collector the new time and a new deposit link. Continue?')) {
+      return
+    }
 
     setUpdatingId(booking.id)
     try {
@@ -1282,7 +1261,11 @@ export default function BookingsManager() {
       setOverrideBounds((prev) => { const next = { ...prev }; delete next[booking.id]; return next })
       setOverrideReason((prev) => { const next = { ...prev }; delete next[booking.id]; return next })
       await completePipelineTaskForBooking(booking.id)
-      toast.success(options.notifyClient ? 'Appointment confirmed and collector notified' : 'Booking time saved')
+      toast.success(
+        reapproves
+          ? 'New time sent to the collector with an updated deposit link'
+          : options.notifyClient ? 'Appointment confirmed and collector notified' : 'Booking time saved',
+      )
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to save booking time')
     } finally {
@@ -1447,6 +1430,24 @@ export default function BookingsManager() {
     }
   }, [bookingHistory])
 
+  // loadQuotes and loadHistory skip bookings they already cached. An approval adds a
+  // request_approved event and may create or expire quotes, so fetch both again.
+  const refreshQuotesAndHistory = useCallback((bookingId: string) => {
+    void quotesApi.forBooking(bookingId)
+      .then((quotes) => setBookingQuotes((prev) => ({ ...prev, [bookingId]: quotes })))
+      .catch(() => {})
+    void bookingsApi.history(bookingId)
+      .then((history) => {
+        setBookingHistory((prev) => ({ ...prev, [bookingId]: history }))
+        setBookingHistoryError((prev) => {
+          const next = { ...prev }
+          delete next[bookingId]
+          return next
+        })
+      })
+      .catch(() => {})
+  }, [])
+
   /* ── Inline field save ──────────── */
 
   /* ── Toggle expand ──────────────── */
@@ -1462,71 +1463,61 @@ export default function BookingsManager() {
 
   /* ── Render ─────────────────────── */
 
+  const clientLabel = (booking: Booking) =>
+    booking.resolved_name || booking.client_name || booking.guest_name || 'Guest Client'
+
   return (
-    <div className="dashboard-panel bkm-panel">
-      {/* Header */}
-      <header className="bkm-header">
-        <div className="bkm-title-row">
-          <div>
-            <span className="bkm-eyebrow">Huddl queue</span>
-            <h1 className="panel-title">Bookings</h1>
-          </div>
-        </div>
+    <Panel surface="flat" bordered={false} className="huddl-bookings-paper" style={pageStyle}>
+      <PageTitle
+        meta={`Huddl queue · ${filtered.length} shown`}
+        action={canManage && scheduleBoard.conflictCount > 0
+          ? <Badge tone="danger">{scheduleBoard.conflictCount} conflict flags</Badge>
+          : undefined}
+      >
+        Bookings
+      </PageTitle>
 
-        <div className="bkm-command-row">
-          <div className="bkm-search">
-            <span className="bkm-search-icon">{Icons.search}</span>
-            <input
-              type="text"
-              className="bkm-search-input"
-              placeholder="Search client, artist, style, placement..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
+      <TextField
+        label="Search"
+        placeholder="Search client, artist, style, placement..."
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+      />
 
-          <div className="bkm-tabs" aria-label="Booking status filters">
-            {STATUS_TABS.map((tab) => (
-              <button
-                key={tab.key}
-                className={`bkm-tab ${activeTab === tab.key ? 'active' : ''}`}
-                onClick={() => setActiveTab(tab.key)}
-              >
-                <span>{tab.label}</span>
-                {counts[tab.key] !== undefined && (
-                  <span className="bkm-tab-count">{counts[tab.key] || 0}</span>
-                )}
-              </button>
-            ))}
-          </div>
+      <ChipGroup label="Show" aria-label="Booking status filters">
+        {STATUS_TABS.map((tab) => (
+          <Chip key={tab.key} selected={activeTab === tab.key} onClick={() => setActiveTab(tab.key)}>
+            {tab.label}{counts[tab.key] !== undefined ? ` (${counts[tab.key] || 0})` : ''}
+          </Chip>
+        ))}
+      </ChipGroup>
 
-          {!proxyFormOpen && !blockTimeOpen && (
-            <>
-              {canProxyBook && (
-                <button
-                  type="button"
-                  className="bkm-add-booking-btn"
-                  onClick={() => { setBlockTimeOpen(false); setProxyFormOpen(true) }}
-                >
-                  + Add booking
-                </button>
-              )}
-              {canBlockTime && (
-                <button
-                  type="button"
-                  className="bkm-block-time-btn"
-                  onClick={() => { setProxyFormOpen(false); setBlockTimeOpen(true) }}
-                >
-                  Block time
-                </button>
-              )}
-            </>
+      {!proxyFormOpen && !blockTimeOpen && (canProxyBook || canBlockTime) && (
+        <ChipGroup aria-label="Booking actions">
+          {canProxyBook && (
+            <Chip onClick={() => { setBlockTimeOpen(false); setProxyFormOpen(true) }}>Add booking</Chip>
           )}
-        </div>
-      </header>
+          {canBlockTime && (
+            <Chip onClick={() => { setProxyFormOpen(false); setBlockTimeOpen(true) }}>Block time</Chip>
+          )}
+        </ChipGroup>
+      )}
+
+      {lightboxUrl && (
+        <Panel ref={lightboxRef} tabIndex={-1} surface="raised" radiusStep="lg" bordered style={panelStyle}>
+          <PageTitle
+            as="h2"
+            compact
+            action={<Button variant="ghost" size="sm" onClick={() => setLightboxUrl(null)}>Close</Button>}
+          >
+            Reference
+          </PageTitle>
+          <ProductGallery title="Reference image" photos={[{ url: lightboxUrl, alt: 'Reference' }]} />
+        </Panel>
+      )}
 
       {canBlockTime && blockTimeOpen && (
-        <Suspense fallback={<div className="bkm-proxy-form"><p className="bkm-proxy-empty">Loading time blocks...</p></div>}>
+        <Suspense fallback={<StatusText tone="neutral">Loading time blocks...</StatusText>}>
           <TimeBlockManager
             artists={actAsArtists}
             canTargetOthers={canProxyBook}
@@ -1536,44 +1527,42 @@ export default function BookingsManager() {
       )}
 
       {canProxyBook && proxyFormOpen && (
-        <div className="bkm-proxy-form">
+        <Panel surface="raised" radiusStep="lg" bordered style={panelStyle}>
+          <PageTitle
+            as="h2"
+            compact
+            meta="Booky can draft the setup. Staff reviews the client, artist, slot, and notification before saving."
+            action={<Button variant="ghost" size="sm" onClick={() => setProxyFormOpen(false)}>Close</Button>}
+          >
+            Booking composer
+          </PageTitle>
           {actAsArtists.length === 0 ? (
-            <p className="bkm-proxy-empty">
+            <StatusText tone="neutral" dot={false}>
               No Ryozan-scheduling artists available; venue artists book in their external system.
-            </p>
+            </StatusText>
           ) : (
             <>
-              <div className="bkm-proxy-head">
-                <div>
-                  <h3>Booking composer</h3>
-                  <p>Booky can draft the setup. Staff reviews the client, artist, slot, and notification before saving.</p>
-                </div>
-                <button type="button" onClick={() => setProxyFormOpen(false)}>Close</button>
-              </div>
-
-              <div className="bkm-booky-bar">
-                <div className="bkm-booky-command">
-                  <span>Booky</span>
-                  <input
-                    value={proxyBookyPrompt}
-                    onChange={(e) => setProxyBookyPrompt(e.target.value)}
-                    onFocus={() => setProxyBookySearchOpen(true)}
-                    onBlur={() => window.setTimeout(() => setProxyBookySearchOpen(false), 120)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        applyBookyPrompt()
-                      }
-                    }}
-                    placeholder="Book Erin with Alex, 2h forearm, $100 deposit"
-                  />
-                  <button type="button" onClick={applyBookyPrompt}>Fill</button>
-                </div>
-                {showProxyBookySearch && (
-                  <div className="bkm-booky-sources" aria-label="Booky source suggestions">
-                    {proxyPromptMatches.map((option) => (
-                    <button
-                      type="button"
+              <TextField
+                label="Booky"
+                value={proxyBookyPrompt}
+                onChange={(e) => setProxyBookyPrompt(e.target.value)}
+                onFocus={() => setProxyBookySearchOpen(true)}
+                onBlur={() => window.setTimeout(() => setProxyBookySearchOpen(false), 120)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    applyBookyPrompt()
+                  }
+                }}
+                placeholder="Book Erin with Alex, 2h forearm, $100 deposit"
+              />
+              <ChipGroup aria-label="Booky actions">
+                <Chip onClick={applyBookyPrompt}>Fill from Booky</Chip>
+              </ChipGroup>
+              {showProxyBookySearch && (
+                <ChipGroup label="Matches" aria-label="Booky source suggestions">
+                  {proxyPromptMatches.map((option) => (
+                    <Chip
                       key={option.key}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
@@ -1581,1051 +1570,825 @@ export default function BookingsManager() {
                         setProxyBookySearchOpen(false)
                       }}
                     >
-                      <strong>{option.name}</strong>
-                      <small>{option.source === 'inquiry' ? 'Inquiry' : 'Rolodex'}</small>
-                    </button>
-                    ))}
-                  </div>
+                      {option.name} · {option.source === 'inquiry' ? 'Inquiry' : 'Rolodex'}
+                    </Chip>
+                  ))}
+                </ChipGroup>
+              )}
+
+              <Panel surface="well" radiusStep="md" style={panelStyle}>
+                <PageTitle
+                  as="h2"
+                  compact
+                  action={<Badge tone={proxyForm.guest_email || proxyForm.guest_phone ? 'ok' : 'pending'}>
+                    {proxyForm.guest_email || proxyForm.guest_phone ? 'Ready' : 'Needs contact'}
+                  </Badge>}
+                >
+                  Client
+                </PageTitle>
+                <TextField label="Name" value={proxyForm.guest_name} onChange={(e) => setProxyForm((f) => ({ ...f, guest_name: e.target.value }))} />
+                <TextField label="Email" type="email" value={proxyForm.guest_email} onChange={(e) => setProxyForm((f) => ({ ...f, guest_email: e.target.value }))} />
+                <TextField label="Phone" value={proxyForm.guest_phone} onChange={(e) => setProxyForm((f) => ({ ...f, guest_phone: e.target.value }))} />
+              </Panel>
+
+              <Panel surface="well" radiusStep="md" style={panelStyle}>
+                <PageTitle
+                  as="h2"
+                  compact
+                  action={<Badge tone="neutral">
+                    {selectedProxyArtist?.availability_source === 'google_calendar' ? 'Calendar linked' : 'Shop hours fallback'}
+                  </Badge>}
+                >
+                  Artist
+                </PageTitle>
+                <ChipGroup aria-label="Artist">
+                  {actAsArtists.map((artist) => (
+                    <Chip
+                      key={artist.id}
+                      selected={proxyForm.artist_id === artist.id}
+                      title={artist.availability_source === 'venue' ? 'Venue managed' : 'Ryozan calendar'}
+                      onClick={() => handleProxyArtistChange(artist.id)}
+                    >
+                      {artist.name}
+                    </Chip>
+                  ))}
+                </ChipGroup>
+              </Panel>
+
+              <Panel surface="well" radiusStep="md" style={panelStyle}>
+                <PageTitle
+                  as="h2"
+                  compact
+                  action={<Badge tone={proxyForm.description ? 'ok' : 'pending'}>{proxyForm.description ? 'Drafted' : 'Required'}</Badge>}
+                >
+                  Tattoo details
+                </PageTitle>
+                <ChipGroup label="Quick placement" aria-label="Quick placement options">
+                  {['Forearm', 'Upper arm', 'Thigh', 'Calf', 'Chest', 'Back'].map((placement) => (
+                    <Chip
+                      key={placement}
+                      selected={proxyForm.placement.toLowerCase() === placement.toLowerCase()}
+                      onClick={() => setProxyForm((f) => ({ ...f, placement }))}
+                    >
+                      {placement}
+                    </Chip>
+                  ))}
+                </ChipGroup>
+                <TextField label="Placement" value={proxyForm.placement} onChange={(e) => setProxyForm((f) => ({ ...f, placement: e.target.value }))} />
+                <TextArea label="Description" rows={3} value={proxyForm.description} onChange={(e) => setProxyForm((f) => ({ ...f, description: e.target.value }))} />
+              </Panel>
+
+              <Panel surface="well" radiusStep="md" style={panelStyle}>
+                <PageTitle
+                  as="h2"
+                  compact
+                  action={<Badge tone={proxyForm.status === 'confirmed' ? 'ok' : 'pending'}>{proxyForm.status === 'confirmed' ? 'Confirmed' : 'Pending'}</Badge>}
+                >
+                  Session
+                </PageTitle>
+                <ChipGroup label="Length" aria-label="Duration presets">
+                  {[
+                    ['60', '1h'],
+                    ['120', '2h'],
+                    ['180', '3h'],
+                    ['240', 'Half day'],
+                    ['420', 'Full day'],
+                  ].map(([value, label]) => (
+                    <Chip
+                      key={value}
+                      selected={proxyForm.duration_minutes === value}
+                      onClick={() => {
+                        setProxyForm((f) => ({ ...f, duration_minutes: value }))
+                        clearProxySlot()
+                      }}
+                    >
+                      {label}
+                    </Chip>
+                  ))}
+                </ChipGroup>
+                <TextField
+                  label="Minutes"
+                  type="number"
+                  value={proxyForm.duration_minutes}
+                  onChange={(e) => {
+                    setProxyForm((f) => ({ ...f, duration_minutes: e.target.value }))
+                    clearProxySlot()
+                  }}
+                />
+                <TextField label="Deposit" type="number" value={proxyForm.deposit_amount} onChange={(e) => setProxyForm((f) => ({ ...f, deposit_amount: e.target.value }))} />
+                <ChipGroup label="Status" aria-label="Booking status">
+                  {[
+                    ['pending', 'Pending'],
+                    ['confirmed', 'Confirmed'],
+                  ].map(([value, label]) => (
+                    <Chip key={value} selected={proxyForm.status === value} onClick={() => setProxyForm((f) => ({ ...f, status: value }))}>
+                      {label}
+                    </Chip>
+                  ))}
+                </ChipGroup>
+              </Panel>
+
+              {/* Date + time off the artist's TRUE availability (calendar +
+                  time blocks + shop hours), reusing the public-flow calendar
+                  tile. Staff can only pick real openings; the chosen slot is
+                  held so it cannot be double-booked mid-entry. Venue-managed
+                  artists never reach this form (excluded from actAsArtists). */}
+              <Panel surface="well" radiusStep="md" style={panelStyle}>
+                <PageTitle
+                  as="h2"
+                  compact
+                  action={<Badge tone={proxyForm.scheduled_date && proxyForm.scheduled_time ? 'ok' : 'neutral'}>
+                    {proxyForm.scheduled_date && proxyForm.scheduled_time ? `${proxyForm.scheduled_date} ${proxyForm.scheduled_time}` : 'Pick from openings'}
+                  </Badge>}
+                >
+                  Calendar and time
+                </PageTitle>
+                {selectedProxyArtist?.slug ? (
+                  <DayPreference
+                    artistSlug={selectedProxyArtist.slug}
+                    availabilitySource={selectedProxyArtist.availability_source}
+                    selectedSize={null}
+                    selectedPlacement={proxyForm.placement || null}
+                    selectedDurationMinutes={proxyForm.duration_minutes ? Number(proxyForm.duration_minutes) : null}
+                    inquiryId={proxyInquiryId}
+                    guestEmail={proxyForm.guest_email}
+                    value={proxyDayPref}
+                    onChange={handleProxyDayPref}
+                  />
+                ) : (
+                  <StatusText tone="neutral" dot={false}>Pick an artist to load their open times.</StatusText>
                 )}
-              </div>
+              </Panel>
 
-              <div className="bkm-proxy-body">
-                <div className="bkm-proxy-grid">
-                  <section className="bkm-proxy-card bkm-proxy-card-client">
-                    <div className="bkm-proxy-card-head">
-                      <span>Client</span>
-                      <small>{proxyForm.guest_email || proxyForm.guest_phone ? 'Ready' : 'Needs contact'}</small>
-                    </div>
-                    <div className="bkm-proxy-client-row">
-                      <label className="bkm-proxy-field"><span>Name</span>
-                        <input value={proxyForm.guest_name} onChange={(e) => setProxyForm((f) => ({ ...f, guest_name: e.target.value }))} /></label>
-                      <label className="bkm-proxy-field"><span>Email</span>
-                        <input type="email" value={proxyForm.guest_email} onChange={(e) => setProxyForm((f) => ({ ...f, guest_email: e.target.value }))} /></label>
-                      <label className="bkm-proxy-field"><span>Phone</span>
-                        <input value={proxyForm.guest_phone} onChange={(e) => setProxyForm((f) => ({ ...f, guest_phone: e.target.value }))} /></label>
-                    </div>
-                  </section>
-
-                  <section className="bkm-proxy-card">
-                    <div className="bkm-proxy-card-head">
-                      <span>Artist</span>
-                      <small>{selectedProxyArtist?.availability_source === 'google_calendar' ? 'Calendar linked' : 'Shop hours fallback'}</small>
-                    </div>
-                    <div className="bkm-artist-picker">
-                      {actAsArtists.map((artist) => (
-                        <button
-                          type="button"
-                          key={artist.id}
-                          className={proxyForm.artist_id === artist.id ? 'is-active' : ''}
-                          onClick={() => handleProxyArtistChange(artist.id)}
-                        >
-                          <strong>{artist.name}</strong>
-                          <small>{artist.availability_source === 'venue' ? 'Venue managed' : 'Ryozan calendar'}</small>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-
-                  <section className="bkm-proxy-card bkm-proxy-card-details">
-                    <div className="bkm-proxy-card-head">
-                      <span>Tattoo details</span>
-                      <small>{proxyForm.description ? 'Drafted' : 'Required'}</small>
-                    </div>
-                    <div className="bkm-placement-chips" aria-label="Quick placement options">
-                      {['Forearm', 'Upper arm', 'Thigh', 'Calf', 'Chest', 'Back'].map((placement) => (
-                        <button
-                          type="button"
-                          key={placement}
-                          className={proxyForm.placement.toLowerCase() === placement.toLowerCase() ? 'is-active' : ''}
-                          onClick={() => setProxyForm((f) => ({ ...f, placement }))}
-                        >
-                          {placement}
-                        </button>
-                      ))}
-                    </div>
-                    <label className="bkm-proxy-field"><span>Placement</span>
-                      <input value={proxyForm.placement} onChange={(e) => setProxyForm((f) => ({ ...f, placement: e.target.value }))} /></label>
-                    <label className="bkm-proxy-field"><span>Description</span>
-                      <textarea value={proxyForm.description} onChange={(e) => setProxyForm((f) => ({ ...f, description: e.target.value }))} /></label>
-                  </section>
-
-                  <section className="bkm-proxy-card">
-                    <div className="bkm-proxy-card-head">
-                      <span>Session</span>
-                      <small>{proxyForm.status === 'confirmed' ? 'Confirmed' : 'Pending'}</small>
-                    </div>
-                    <div className="bkm-duration-chips" aria-label="Duration presets">
-                      {[
-                        ['60', '1h'],
-                        ['120', '2h'],
-                        ['180', '3h'],
-                        ['240', 'Half day'],
-                        ['420', 'Full day'],
-                      ].map(([value, label]) => (
-                        <button
-                          type="button"
-                          key={value}
-                          className={proxyForm.duration_minutes === value ? 'is-active' : ''}
-                          onClick={() => {
-                            setProxyForm((f) => ({ ...f, duration_minutes: value }))
-                            clearProxySlot()
-                          }}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="bkm-proxy-inline-fields">
-                      <label className="bkm-proxy-field"><span>Minutes</span>
-                        <input
-                          type="number"
-                          value={proxyForm.duration_minutes}
-                          onChange={(e) => {
-                            setProxyForm((f) => ({ ...f, duration_minutes: e.target.value }))
-                            clearProxySlot()
-                          }}
-                        /></label>
-                      <label className="bkm-proxy-field"><span>Deposit</span>
-                        <input type="number" value={proxyForm.deposit_amount} onChange={(e) => setProxyForm((f) => ({ ...f, deposit_amount: e.target.value }))} /></label>
-                    </div>
-                    <div className="bkm-status-segments" aria-label="Booking status">
-                      {[
-                        ['pending', 'Pending'],
-                        ['confirmed', 'Confirmed'],
-                      ].map(([value, label]) => (
-                        <button
-                          type="button"
-                          key={value}
-                          className={proxyForm.status === value ? 'is-active' : ''}
-                          onClick={() => setProxyForm((f) => ({ ...f, status: value }))}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                </div>
-                {/* Date + time off the artist's TRUE availability (calendar +
-                    time blocks + shop hours), reusing the public-flow calendar
-                    tile. Staff can only pick real openings; the chosen slot is
-                    held so it cannot be double-booked mid-entry. Venue-managed
-                    artists never reach this form (excluded from actAsArtists). */}
-                <div className="bkm-proxy-field bkm-proxy-field-full bkm-proxy-calendar">
-                  <div className="bkm-proxy-card-head">
-                    <span>Calendar and time</span>
-                    <small>{proxyForm.scheduled_date && proxyForm.scheduled_time ? `${proxyForm.scheduled_date} ${proxyForm.scheduled_time}` : 'Pick from openings'}</small>
-                  </div>
-                  {selectedProxyArtist?.slug ? (
-                    <DayPreference
-                      artistSlug={selectedProxyArtist.slug}
-                      availabilitySource={selectedProxyArtist.availability_source}
-                      selectedSize={null}
-                      selectedPlacement={proxyForm.placement || null}
-                      selectedDurationMinutes={proxyForm.duration_minutes ? Number(proxyForm.duration_minutes) : null}
-                      inquiryId={proxyInquiryId}
-                      guestEmail={proxyForm.guest_email}
-                      value={proxyDayPref}
-                      onChange={handleProxyDayPref}
-                    />
-                  ) : (
-                    <p className="bkm-proxy-empty">Pick an artist to load their open times.</p>
-                  )}
-                </div>
-              </div>
-              <div className="bkm-proxy-actions">
-                <label className="bkm-proxy-checkbox">
-                  <input type="checkbox" checked={proxyForm.confirm_calendar}
-                    onChange={(e) => setProxyForm((f) => ({ ...f, confirm_calendar: e.target.checked }))} />
-                  <span>Post to calendar and notify client when confirmed</span>
-                </label>
-                <div className="bkm-proxy-submit-group">
-                  {proxyError && <p className="bkm-proxy-error">{proxyError}</p>}
-                  <button type="button" className="bkm-proxy-submit" disabled={proxySubmitting} onClick={submitProxyBooking}>
-                    {proxySubmitting ? 'Creating...' : 'Create booking'}
-                  </button>
-                </div>
-              </div>
+              <ChipGroup aria-label="Create booking">
+                <Chip
+                  selected={proxyForm.confirm_calendar}
+                  onClick={() => setProxyForm((f) => ({ ...f, confirm_calendar: !f.confirm_calendar }))}
+                >
+                  Post to calendar and notify client when confirmed
+                </Chip>
+                <Button variant="primary" size="sm" disabled={proxySubmitting} onClick={submitProxyBooking}>
+                  {proxySubmitting ? 'Creating...' : 'Create booking'}
+                </Button>
+              </ChipGroup>
+              {proxyError && <StatusText tone="danger">{proxyError}</StatusText>}
             </>
           )}
-        </div>
+        </Panel>
       )}
 
       {!isLoading && canManage && (
-        <section className="bkm-schedule-board" aria-label="Huddl schedule board">
-          <div className="bkm-schedule-board-head">
-            <div>
-              <p className="bkm-recovery-kicker">Schedule board</p>
-              <h2>Next 7 days</h2>
-            </div>
-            <div className="bkm-schedule-board-stats">
-              <span>{scheduleBoard.bookedCount} booked</span>
-              <span>{scheduleBoard.unscheduled.length} unscheduled</span>
-              {scheduleBoard.conflictCount > 0 && <span className="bkm-schedule-alert">{scheduleBoard.conflictCount} conflict flags</span>}
-            </div>
-          </div>
-
-          <div className="bkm-schedule-days">
-            {scheduleBoard.days.map((day) => (
-              <div key={day.key} className={`bkm-schedule-day${day.conflicts.length > 0 ? ' has-conflict' : ''}`}>
-                <div className="bkm-schedule-day-head">
-                  <span>{day.day.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                  <strong>{day.day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</strong>
-                </div>
-                <div className="bkm-schedule-load">
-                  <span>{day.items.length} session{day.items.length === 1 ? '' : 's'}</span>
-                  {day.totalMinutes > 0 && <span>{bookingDurationLabel(day.totalMinutes)}</span>}
-                </div>
-                <div className="bkm-schedule-day-list">
-                  {day.items.length === 0 && <span className="bkm-schedule-empty">Open</span>}
-                  {day.items.slice(0, 4).map((booking) => {
-                    const conflict = day.conflicts.some((item) => item.id === booking.id)
-                    return (
-                      <button
-                        key={booking.id}
-                        type="button"
-                        className={`bkm-schedule-pill status-${booking.status}${conflict ? ' conflict' : ''}`}
-                        onClick={() => openScheduleBooking(booking)}
-                        title={conflict ? 'Overlaps another scheduled booking' : undefined}
-                      >
-                        <span>{bookingScheduleTime(booking) || 'Time TBD'}</span>
-                        <strong>{booking.resolved_name || booking.client_name || booking.guest_name || 'Guest Client'}</strong>
-                      </button>
-                    )
-                  })}
-                  {day.items.length > 4 && <span className="bkm-schedule-more">+{day.items.length - 4} more</span>}
-                </div>
-              </div>
-            ))}
-          </div>
-
+        <Panel surface="raised" radiusStep="lg" bordered style={panelStyle} aria-label="Huddl schedule board">
+          <PageTitle
+            as="h2"
+            compact
+            meta={`Schedule board · ${scheduleBoard.bookedCount} booked · ${scheduleBoard.unscheduled.length} unscheduled`}
+          >
+            Next 7 days
+          </PageTitle>
+          {scheduleBoard.days.map((day) => (
+            <ChipGroup
+              key={day.key}
+              label={[
+                day.day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
+                day.items.length === 0 ? 'Open' : `${day.items.length} session${day.items.length === 1 ? '' : 's'}`,
+                day.totalMinutes > 0 ? bookingDurationLabel(day.totalMinutes) : null,
+                day.conflicts.length > 0 ? 'Conflict' : null,
+              ].filter(Boolean).join(' · ')}
+              aria-label={day.day.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+            >
+              {day.items.slice(0, 4).map((booking) => {
+                const conflict = day.conflicts.some((item) => item.id === booking.id)
+                return (
+                  <Chip
+                    key={booking.id}
+                    selected={conflict}
+                    title={conflict ? 'Overlaps another scheduled booking' : undefined}
+                    onClick={() => openScheduleBooking(booking)}
+                  >
+                    {bookingScheduleTime(booking) || 'Time TBD'} · {clientLabel(booking)}{conflict ? ' · overlap' : ''}
+                  </Chip>
+                )
+              })}
+              {day.items.length > 4 && (
+                <Chip onClick={() => openScheduleBooking(day.items[4])}>+{day.items.length - 4} more</Chip>
+              )}
+            </ChipGroup>
+          ))}
           {scheduleBoard.unscheduled.length > 0 && (
-            <div className="bkm-unscheduled-strip">
-              <span>Needs time</span>
+            <ChipGroup label="Needs time" aria-label="Needs time">
               {scheduleBoard.unscheduled.slice(0, 6).map((booking) => (
-                <button key={booking.id} type="button" onClick={() => openScheduleBooking(booking)}>
-                  {booking.resolved_name || booking.client_name || booking.guest_name || 'Guest Client'}
-                </button>
+                <Chip key={booking.id} onClick={() => openScheduleBooking(booking)}>{clientLabel(booking)}</Chip>
               ))}
-              {scheduleBoard.unscheduled.length > 6 && <span>+{scheduleBoard.unscheduled.length - 6} more</span>}
-            </div>
+              {scheduleBoard.unscheduled.length > 6 && (
+                <Chip onClick={() => openScheduleBooking(scheduleBoard.unscheduled[6])}>+{scheduleBoard.unscheduled.length - 6} more</Chip>
+              )}
+            </ChipGroup>
           )}
-        </section>
+        </Panel>
       )}
 
       {/* CRM queue: native booking handoff tasks from public submissions */}
       {canManage && (openPipelineTasks.length > 0 || pipelineError) && (
-        <section className="bkm-crm-queue">
-          <div className="bkm-crm-head">
-            <div>
-              <p className="bkm-recovery-kicker">CRM Queue</p>
-              <h2>Booking handoff</h2>
-            </div>
-            <div className="bkm-recovery-actions">
-              <span>{openPipelineTasks.length} open</span>
-              <button type="button" className="bkm-recovery-refresh" onClick={fetchPipelineTasks}>Refresh</button>
-            </div>
-          </div>
-
+        <Panel surface="raised" radiusStep="lg" bordered style={panelStyle}>
+          <PageTitle
+            as="h2"
+            compact
+            meta={`CRM queue · ${openPipelineTasks.length} open`}
+            action={<Button variant="ghost" size="sm" onClick={fetchPipelineTasks}>Refresh</Button>}
+          >
+            Booking handoff
+          </PageTitle>
           {pipelineError && (
-            <div className="bkm-error">
-              {pipelineError}
-              <button className="bkm-error-dismiss" onClick={() => setPipelineError(null)}>×</button>
-            </div>
+            <ChipGroup label={pipelineError} aria-label="Booking handoff error">
+              <Chip onClick={() => setPipelineError(null)}>Dismiss</Chip>
+            </ChipGroup>
           )}
-
-          {openPipelineTasks.length > 0 && (
-            <div className="bkm-crm-list">
-              {openPipelineTasks.slice(0, 6).map((task) => {
-                const booking = task.booking_id ? allBookings.find((item) => item.id === task.booking_id) : null
-                const clientName = task.booking_client_name || booking?.resolved_name || booking?.client_name || 'New inquiry'
-                const reference = task.booking_reference_code || booking?.reference_code
-                const conversationUrl = task.courier_url || (task.conversation_id ? `/dashboard/courier?convo=${task.conversation_id}` : null)
-                return (
-                  <article key={task.id} className="bkm-crm-card">
-                    <div className="bkm-crm-main">
-                      <div className="bkm-recovery-row">
-                        <strong>{clientName}</strong>
-                        <span className="bkm-recovery-status status-open">{task.priority || 'open'}</span>
-                      </div>
-                      <div className="bkm-recovery-meta">
-                        {reference && <span>{reference}</span>}
-                        {task.booking_artist_name && <span>{task.booking_artist_name}</span>}
-                        <span>{timeAgo(task.created_at)}</span>
-                      </div>
-                      {task.body && (
-                        <p className="bkm-crm-desc">{task.body.split('\n').find((line) => line.startsWith('Project: '))?.replace('Project: ', '') || task.title}</p>
-                      )}
-                    </div>
-                    <div className="bkm-crm-actions">
-                      {task.booking_id && (
-                        <button type="button" className="btn btn-outline btn-xs" onClick={() => openTaskBooking(task)}>
-                          Open booking
-                        </button>
-                      )}
-                      {conversationUrl && (
-                        <Link to={conversationUrl} className="btn btn-outline btn-xs">
-                          Courier
-                        </Link>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-xs"
-                        onClick={async () => {
-                          const updated = await crmApi.setPipelineTaskStatus(task.id, 'done')
-                          setPipelineTasks((prev) => prev.map((item) => item.id === task.id ? updated : item))
-                        }}
-                      >
-                        Done
-                      </button>
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
-          )}
-        </section>
+          {openPipelineTasks.slice(0, 6).map((task) => {
+            const booking = task.booking_id ? allBookings.find((item) => item.id === task.booking_id) : null
+            const clientName = task.booking_client_name || booking?.resolved_name || booking?.client_name || 'New inquiry'
+            const reference = task.booking_reference_code || booking?.reference_code
+            const conversationUrl = task.courier_url || (task.conversation_id ? `/dashboard/courier?convo=${task.conversation_id}` : null)
+            const project = task.body
+              ? task.body.split('\n').find((line) => line.startsWith('Project: '))?.replace('Project: ', '') || task.title
+              : null
+            return (
+              <Panel key={task.id} surface="well" radiusStep="md" style={panelStyle}>
+                <PageTitle
+                  as="h2"
+                  compact
+                  meta={[reference, task.booking_artist_name, timeAgo(task.created_at)].filter(Boolean).join(' · ')}
+                  action={<Badge tone="pending">{task.priority || 'open'}</Badge>}
+                >
+                  {clientName}
+                </PageTitle>
+                {project && <MetaList rows={[{ label: 'Project', value: project }]} />}
+                <ChipGroup aria-label={`Actions for ${clientName}`}>
+                  {task.booking_id && <Chip onClick={() => openTaskBooking(task)}>Open booking</Chip>}
+                  {conversationUrl && <Chip onClick={() => navigate(conversationUrl)}>Courier</Chip>}
+                  <Chip
+                    onClick={async () => {
+                      const updated = await crmApi.setPipelineTaskStatus(task.id, 'done')
+                      setPipelineTasks((prev) => prev.map((item) => item.id === task.id ? updated : item))
+                    }}
+                  >
+                    Done
+                  </Chip>
+                </ChipGroup>
+              </Panel>
+            )
+          })}
+        </Panel>
       )}
 
       {/* Recovery queue: partial public submissions saved before final submit */}
       {canManage && recoveryDrafts.length > 0 && (
-        <section className="bkm-recovery">
-          <div className="bkm-recovery-head">
-            <div>
-              <p className="bkm-recovery-kicker">Recovery Queue</p>
-              <h2>Partial booking inquiries</h2>
-            </div>
-            <div className="bkm-recovery-actions">
-              <span>{recoveryDrafts.length} open{draftsTotal > recoveryDrafts.length ? ` / ${draftsTotal} total` : ''}</span>
-              <button type="button" className="bkm-recovery-refresh" onClick={fetchBookingDrafts}>Refresh</button>
-            </div>
-          </div>
-
+        <Panel surface="raised" radiusStep="lg" bordered style={panelStyle}>
+          <PageTitle
+            as="h2"
+            compact
+            meta={`Recovery queue · ${recoveryDrafts.length} open${draftsTotal > recoveryDrafts.length ? ` / ${draftsTotal} total` : ''}`}
+            action={<Button variant="ghost" size="sm" onClick={fetchBookingDrafts}>Refresh</Button>}
+          >
+            Partial booking inquiries
+          </PageTitle>
           {draftsError && (
-            <div className="bkm-error">
-              {draftsError}
-              <button className="bkm-error-dismiss" onClick={() => setDraftsError(null)}>×</button>
-            </div>
+            <ChipGroup label={draftsError} aria-label="Recovery queue error">
+              <Chip onClick={() => setDraftsError(null)}>Dismiss</Chip>
+            </ChipGroup>
           )}
-
-          {recoveryDrafts.length > 0 && (
-            <div className="bkm-recovery-list">
-              {recoveryDrafts.slice(0, 5).map((draft) => {
-                const data = draft.form_data || {}
-                const description = data.description || ''
-                return (
-                  <article key={draft.id} className="bkm-recovery-card">
-                    <div className="bkm-recovery-main">
-                      <div className="bkm-recovery-row">
-                        <strong>{draft.guest_name || [data.first_name, data.last_name].filter(Boolean).join(' ') || 'Unknown client'}</strong>
-                        <span className={`bkm-recovery-status status-${draft.status}`}>{draft.status.replace(/_/g, ' ')}</span>
-                      </div>
-                      <div className="bkm-recovery-meta">
-                        {draft.guest_email && <a href={`mailto:${draft.guest_email}`}>{draft.guest_email}</a>}
-                        {draft.guest_phone && <a href={`tel:${draft.guest_phone}`}>{draft.guest_phone}</a>}
-                        {draft.artist_slug && <span>artist: {draft.artist_slug}</span>}
-                        <span>{timeAgo(draft.updated_at)}</span>
-                      </div>
-                      {description && <p className="bkm-recovery-desc">{description}</p>}
-                    </div>
-                    {draft.image_urls && draft.image_urls.length > 0 && (
-                      <div className="bkm-recovery-images">
-                        {draft.image_urls.slice(0, 3).map((url, i) => (
-                          <button key={url} type="button" className="bkm-ref-thumb" onClick={() => setLightboxUrl(imageThumb(url, 'w800'))}>
-                            <img src={imageThumb(url)} alt={`Draft reference ${i + 1}`} />
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </article>
-                )
-              })}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Error */}
-      {error && (
-        <div className="bkm-error">
-          {error}
-          <button className="bkm-error-dismiss" onClick={() => setError(null)}>✕</button>
-        </div>
-      )}
-
-      {/* Loading */}
-      {isLoading && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', padding: 'var(--space-4)' }}>
-          <div className="skeleton skeleton-card" style={{ height: '80px' }} />
-          <div className="skeleton skeleton-card" style={{ height: '80px' }} />
-          <div className="skeleton skeleton-card" style={{ height: '80px' }} />
-        </div>
-      )}
-
-      {/* Empty state */}
-      {!isLoading && filtered.length === 0 && (
-        <div className="bkm-empty">
-          {Icons.empty}
-          <p className="bkm-empty-title">
-            {searchQuery ? 'No matches found' : activeTab === 'all' ? 'No bookings yet' : `No ${activeTab} bookings`}
-          </p>
-          <p className="bkm-empty-sub">
-            {searchQuery
-              ? 'Try a different search term'
-              : 'Bookings will appear here when clients submit requests'}
-          </p>
-        </div>
-      )}
-
-      {/* Bookings list */}
-      {!isLoading && filtered.length > 0 && (
-        <div className="bkm-list">
-          {filtered.map((b) => {
-            const isExpanded = expandedId === b.id
+          {recoveryDrafts.slice(0, 5).map((draft) => {
+            const data = draft.form_data || {}
+            const description = data.description || ''
+            const name = draft.guest_name || [data.first_name, data.last_name].filter(Boolean).join(' ') || 'Unknown client'
             return (
-              <div
-                key={b.id}
-                className={`bkm-card ${isExpanded ? 'expanded' : ''}`}
-              >
-                {/* Summary row */}
-                <button
-                  className="bkm-card-summary"
-                  onClick={() => toggleExpand(b.id)}
+              <Panel key={draft.id} surface="well" radiusStep="md" style={panelStyle}>
+                <PageTitle
+                  as="h2"
+                  compact
+                  meta={timeAgo(draft.updated_at)}
+                  action={<Badge tone="pending">{draft.status.replace(/_/g, ' ')}</Badge>}
                 >
-                  <div className={`bkm-indicator status-${b.status}`} />
-                  <div className="bkm-card-main">
-                    <div className="bkm-card-top">
-                      <span className="bkm-client">{b.resolved_name || b.client_name || 'Guest Client'}</span>
-                      <StatusBadge status={b.status} />
-                    </div>
-                    <div className="bkm-card-meta">
-                      {b.artist_name && <span className="bkm-meta-item">{Icons.user} {b.artist_name}</span>}
-                      {b.style_preference && <span className="bkm-meta-item">{Icons.palette} {formatStyle(b.style_preference)}</span>}
-                      {b.placement && <span className="bkm-meta-item">{Icons.pin} {b.placement}</span>}
-                      {requestedBookingSlots(b).map((slot, index) => (
-                        <span key={`${slot.date}-${slot.time}-${index}`} className="bkm-meta-item">
-                          {Icons.calendar} Requested: {formatRequestedSlot(slot.date, slot.time)}
-                        </span>
-                      ))}
-                      <span className="bkm-meta-item">{Icons.clock} {timeAgo(b.created_at)}</span>
-                    </div>
-                    {b.description && (
-                      <p className="bkm-desc">{b.description}</p>
-                    )}
-                  </div>
-                  <span className={`bkm-chevron ${isExpanded ? 'open' : ''}`}>
-                    {Icons.chevron}
-                  </span>
-                </button>
-
-                {/* Expanded detail */}
-                {isExpanded && (
-                  <div className="bkm-detail">
-
-                    {/* ── Row 1: Chips + ref images (dense header) ── */}
-                    <div className="bkm-detail-header">
-                      <div className="bkm-chips">
-                        {canReassign && (
-                          <div className="bkm-reassign-control" title="Reassign artist for this booking">
-                            <span className="bkm-edit-label">Artist:</span>
-                            <select
-                              className="bkm-reassign-select"
-                              value={b.artist_id}
-                              disabled={updatingId === b.id}
-                              onChange={(e) => handleReassignBooking(b, e.target.value)}
-                              aria-label="Reassign booking to artist"
-                            >
-                              {!actAsArtists.some((a) => a.id === b.artist_id) && b.artist_name && (
-                                <option value={b.artist_id}>{b.artist_name} (Current)</option>
-                              )}
-                              {actAsArtists.map((a) => (
-                                <option key={a.id} value={a.id}>
-                                  {a.name}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-                        {b.deposit_authorization_status && (
-                          <span
-                            className={`bkm-chip bkm-chip-auth status-${b.deposit_authorization_status}`}
-                            title="BYOF deposit authorization status"
-                          >
-                            {b.deposit_authorization_status === 'authorized'
-                              ? 'Deposit hold: Active'
-                              : b.deposit_authorization_status === 'captured'
-                              ? 'Deposit captured'
-                              : b.deposit_authorization_status === 'reauthorization_required'
-                              ? 'Reauthorization needed'
-                              : b.deposit_authorization_status === 'released'
-                              ? 'Deposit hold released'
-                              : `Hold: ${b.deposit_authorization_status}`}
-                          </span>
-                        )}
-                        {(b.resolved_email || b.guest_email) && (
-                          <a className="bkm-chip" href={`mailto:${b.resolved_email || b.guest_email}`}>
-                            {Icons.mail} {b.resolved_email || b.guest_email}
-                          </a>
-                        )}
-                        {(b.resolved_phone || b.guest_phone) && (
-                          <a className="bkm-chip" href={`tel:${b.resolved_phone || b.guest_phone}`}>
-                            {Icons.phone} {b.resolved_phone || b.guest_phone}
-                          </a>
-                        )}
-                        {(b.resolved_phone || b.guest_phone) && (
-                          <span className="bkm-chip" title={b.sms_consent_text || 'No SMS appointment reminder consent recorded'}>
-                            {b.sms_opt_in ? 'SMS reminders on' : 'SMS reminders off'}
-                          </span>
-                        )}
-                        {b.reference_code && <span className="bkm-chip bkm-chip-mono">{Icons.hash} {b.reference_code}</span>}
-                        {b.size_estimate && <span className="bkm-chip">{Icons.ruler} {b.size_estimate}</span>}
-                        {b.budget && <span className="bkm-chip">{Icons.dollar} {b.budget}</span>}
-                        {b.timeline && <span className="bkm-chip">{Icons.clock} {b.timeline}</span>}
-                      </div>
-                      {b.reference_urls && b.reference_urls.length > 0 && (
-                        <div className="bkm-ref-images">
-                          {b.reference_urls.map((url, i) => (
-                            <button key={i} className="bkm-ref-thumb" onClick={() => setLightboxUrl(imageThumb(url, 'w800'))}>
-                              <img src={imageThumb(url)} alt={`Reference ${i + 1}`} />
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* ── Row 2: Two-column (calendar left, pricing/duration/message right) ── */}
-                    {canManage && b.status === 'pending' && (
-                      <div className="bkm-schedule-inline">
-                        {/* Left: calendar + slot chip */}
-                        <div className="bkm-schedule-left">
-                          {b.preferred_slots && b.preferred_slots.length > 0 && (
-                            <div className="bkm-collector-slots" aria-label="Collector offered times">
-                              <div className="bkm-collector-slots-head">
-                                <span className="bkm-edit-label">Collector offered</span>
-                                <span>Pick one to approve in the thread</span>
-                              </div>
-                              <div className="bkm-collector-slot-grid">
-                                {b.preferred_slots.map((slot) => (
-                                  <button
-                                    key={`${slot.date}-${slot.time}`}
-                                    type="button"
-                                    className="bkm-collector-slot"
-                                    disabled={openingThreadId === b.id}
-                                    onClick={() => void openApprovalThread(b, slot)}
-                                  >
-                                    {Icons.calendar}
-                                    <span>{formatRequestedSlot(slot.date, slot.time)}</span>
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                          <div className="bkm-slot-confirm-row">
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-ghost"
-                              disabled={openingThreadId === b.id}
-                              onClick={() => void openApprovalThread(b, null, true)}
-                            >
-                              {openingThreadId === b.id ? 'Opening thread...' : 'Message to coordinate a time'}
-                            </button>
-                          </div>
-                          <SlotPicker
-                            bookingId={b.id}
-                            artistSlug={artistSlugById[b.artist_id] ?? null}
-                            availabilitySource={artistSourceById[b.artist_id] ?? 'none'}
-                            preferredDate={b.preferred_date}
-                            duration={slotDuration[b.id] ?? 120}
-                            onDurationChange={(d) => setSlotDuration(p => ({ ...p, [b.id]: d }))}
-                            onSelect={(date, time, dur) => {
-                              setEditSchedDate(p => ({ ...p, [b.id]: date }))
-                              setEditSchedTime(p => ({ ...p, [b.id]: time }))
-                              setEditDuration(p => ({ ...p, [b.id]: String(dur) }))
-                            }}
-                          />
-                          {editSchedDate[b.id] && editSchedTime[b.id] && (
-                            <div className="bkm-slot-confirm-row">
-                              <div className="bkm-slot-selected-chip">
-                                {Icons.calendar}&nbsp;
-                                {new Date(`${editSchedDate[b.id]}T${editSchedTime[b.id]}`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                                {' · '}
-                                {formatTime12h(editSchedTime[b.id])}
-                                {editDuration[b.id] && ` · ${Number(editDuration[b.id]) >= 60 ? `${Number(editDuration[b.id])/60}h` : `${editDuration[b.id]}m`}`}
-                                <button type="button" className="bkm-slot-clear" aria-label="Clear selected time" onClick={() => {
-                                  setEditSchedDate(p => { const n = {...p}; delete n[b.id]; return n })
-                                  setEditSchedTime(p => { const n = {...p}; delete n[b.id]; return n })
-                                  setEditDuration(p => { const n = {...p}; delete n[b.id]; return n })
-                                }}>×</button>
-                              </div>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-primary bkm-confirm-slot"
-                                disabled={openingThreadId === b.id}
-                                onClick={() => void openApprovalThread(
-                                  b,
-                                  { date: editSchedDate[b.id], time: editSchedTime[b.id] },
-                                  false,
-                                  editDuration[b.id] ? Number(editDuration[b.id]) : undefined,
-                                )}
-                              >
-                                {openingThreadId === b.id ? 'Opening thread...' : 'Approve this time'}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Right: Courier-style response bar */}
-                        <div className="bkm-schedule-right">
-                          {/* Duration pills */}
-                          <div className="bkm-slot-duration-row">
-                            <div className="bkm-slot-duration-pills">
-                              {[60, 90, 120, 180, 240].map(m => (
-                                <button key={m} type="button"
-                                  className={`bkm-slot-duration-pill${(slotDuration[b.id] ?? 120) === m ? ' active' : ''}`}
-                                  onClick={() => setSlotDuration(p => ({ ...p, [b.id]: m }))}
-                                >
-                                  {m >= 60 ? `${m / 60}h` : `${m}m`}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          {/* Courier-style input bar */}
-                          <div className="bkm-courier-bar">
-                            {/* Tool buttons (icon-only) */}
-                            <div className="courier-input-tools">
-                              {/* Gala AI */}
-                              <button
-                                type="button"
-                                className={`courier-tool-btn courier-tool-btn--gala${galaLoading === b.id ? ' loading' : ''}`}
-                                disabled={galaLoading === b.id}
-                                title="Gala AI draft"
-                                onClick={async () => {
-                                  setGalaLoading(b.id)
-                                  try {
-                                    const res = await bookingsApi.galaAssist(b.id)
-                                    setEditNotes((p) => ({ ...p, [b.id]: res.draft }))
-                                  } catch { toast.error('Gala could not generate a response') }
-                                  finally { setGalaLoading(null) }
-                                }}
-                              >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-                              </button>
-                              {/* Template */}
-                              <button
-                                type="button"
-                                className="courier-tool-btn"
-                                title="Insert template"
-                                onClick={() => {
-                                  const template = user?.nexus_profile?.response_templates?.new_inquiry
-                                    || "Hey {name}, thanks for reaching out! I'd love to work on this piece with you. Let me put together a quote and we'll get you scheduled."
-                                  const clientFirst = (b.resolved_name || b.client_name || 'there').split(' ')[0]
-                                  setEditNotes((p) => ({ ...p, [b.id]: template.replace(/\{name\}/g, clientFirst) }))
-                                }}
-                              >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                              </button>
-                              {/* Quote */}
-                              <button
-                                type="button"
-                                className={`courier-tool-btn${quoteComposerOpen[b.id] ? ' courier-tool-btn--active' : ''}`}
-                                title="Attach quote"
-                                onClick={() => setQuoteComposerOpen(p => ({ ...p, [b.id]: !p[b.id] }))}
-                              >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16"><path d="M12 2v20m5-17H9.5a3.5 3.5 0 1 0 0 7h5a3.5 3.5 0 1 1 0 7H7"/></svg>
-                              </button>
-                              {/* Calendar / Slots */}
-                              <button
-                                type="button"
-                                className={`courier-tool-btn${slotComposerOpen[b.id] ? ' courier-tool-btn--active' : ''}`}
-                                title="Propose time slots"
-                                onClick={() => setSlotComposerOpen(p => ({ ...p, [b.id]: !p[b.id] }))}
-                              >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                              </button>
-                            </div>
-
-                            {/* Inline quote composer — slides in when $ Quote is toggled */}
-                            {quoteComposerOpen[b.id] && (
-                              <div className="qp-composer">
-                                <div className="qp-composer-header">
-                                  <span className="qp-composer-label">Quote Proposal</span>
-                                  <button
-                                    type="button"
-                                    className="qp-composer-close"
-                                    onClick={() => setQuoteComposerOpen(p => ({ ...p, [b.id]: false }))}
-                                  >&times;</button>
-                                </div>
-                                <div className="qp-composer-fields">
-                                  <div className="qp-composer-field">
-                                    <label>Deposit ($)</label>
-                                    <input
-                                      type="number" min={0} step={25} placeholder="0"
-                                      value={editInlineDeposit[b.id] ?? ''}
-                                      onChange={(e) => setEditInlineDeposit(p => ({ ...p, [b.id]: e.target.value }))}
-                                    />
-                                  </div>
-                                  <div className="qp-composer-field">
-                                    <label>Est. Total ($)</label>
-                                    <input
-                                      type="number" min={0} step={50} placeholder="Optional"
-                                      value={editInlineTotal[b.id] ?? ''}
-                                      onChange={(e) => setEditInlineTotal(p => ({ ...p, [b.id]: e.target.value }))}
-                                    />
-                                  </div>
-                                </div>
-                                <div className="qp-composer-hint">
-                                  Attached to your message. Client will see a Confirm/Decline card.
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Inline slot composer — whitelist slots for client */}
-                            {slotComposerOpen[b.id] && (
-                              <div className="qp-composer">
-                                <div className="qp-composer-header">
-                                  <span className="qp-composer-label">Slot Proposal</span>
-                                  <button
-                                    type="button"
-                                    className="qp-composer-close"
-                                    onClick={() => {
-                                      setSlotComposerOpen(p => ({ ...p, [b.id]: false }))
-                                      setProposedSlots(p => { const n = { ...p }; delete n[b.id]; return n })
-                                    }}
-                                  >&times;</button>
-                                </div>
-
-                                {/* Added slots */}
-                                {(proposedSlots[b.id] || []).map((s, i) => (
-                                  <div key={i} className="sp-composer-slot">
-                                    <span>{s.label || `${s.date} ${s.time}`}</span>
-                                    <button
-                                      type="button"
-                                      className="qp-composer-close"
-                                      onClick={() => setProposedSlots(p => ({
-                                        ...p,
-                                        [b.id]: (p[b.id] || []).filter((_, j) => j !== i),
-                                      }))}
-                                    >&times;</button>
-                                  </div>
-                                ))}
-
-                                {/* Quick-add row */}
-                                <div className="qp-composer-fields">
-                                  <div className="qp-composer-field">
-                                    <label>Date</label>
-                                    <input
-                                      type="date"
-                                      id={`sp-date-${b.id}`}
-                                      min={new Date().toISOString().slice(0, 10)}
-                                    />
-                                  </div>
-                                  <div className="qp-composer-field">
-                                    <label>Time</label>
-                                    <input
-                                      type="time"
-                                      id={`sp-time-${b.id}`}
-                                      defaultValue="11:00"
-                                    />
-                                  </div>
-                                  <div className="qp-composer-field" style={{ flex: '0 0 auto' }}>
-                                    <label>&nbsp;</label>
-                                    <button
-                                      type="button"
-                                      className="bkm-msg-toolbar-btn"
-                                      onClick={() => {
-                                        const dateEl = document.getElementById(`sp-date-${b.id}`) as HTMLInputElement | null
-                                        const timeEl = document.getElementById(`sp-time-${b.id}`) as HTMLInputElement | null
-                                        if (!dateEl?.value || !timeEl?.value) return
-                                        const d = new Date(`${dateEl.value}T${timeEl.value}`)
-                                        const dur = slotDuration[b.id] ?? 120
-                                        const label = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-                                          + ' · ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: studioTimeZone() })
-                                        setProposedSlots(p => ({
-                                          ...p,
-                                          [b.id]: [...(p[b.id] || []), { date: dateEl.value, time: timeEl.value, duration_minutes: dur, label }],
-                                        }))
-                                      }}
-                                    >+ Add</button>
-                                  </div>
-                                </div>
-
-                                <div className="qp-composer-hint">
-                                  {(proposedSlots[b.id]?.length || 0) === 0
-                                    ? 'Add at least one slot for the client to pick from.'
-                                    : `${proposedSlots[b.id]!.length} slot${proposedSlots[b.id]!.length > 1 ? 's' : ''} ready. Client picks one.`
-                                  }
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Input + send */}
-                            <input
-                              className="courier-input"
-                              placeholder="Type your response..."
-                              value={editNotes[b.id] ?? ''}
-                              onChange={(e) => setEditNotes((p) => ({ ...p, [b.id]: e.target.value }))}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !e.shiftKey && (editNotes[b.id] ?? '').trim()) {
-                                  e.preventDefault()
-                                  handleStatusUpdate(b.id, 'quote')
-                                }
-                              }}
-                            />
-                            <button
-                              type="button"
-                              className="courier-send-btn"
-                              disabled={updatingId === b.id || !(editNotes[b.id] ?? '').trim()}
-                              onClick={() => handleStatusUpdate(b.id, 'quote')}
-                            >
-                              <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-                            </button>
-                          </div>
-
-                          {/* Delete action — minimal, below the bar */}
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-danger"
-                              style={{ fontSize: '0.65rem', padding: '2px 8px', opacity: 0.6 }}
-                              disabled={updatingId === b.id}
-                              onClick={() => {
-                                if (confirm('Cancel this inquiry?')) handleCancelBooking(b)
-                              }}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* ── Scheduling row (for quoted/confirmed only) ── */}
-                    {b.status !== 'pending' && (b.scheduled_date || b.preferred_date) && (
-                      <div className="bkm-sched-row">
-                        {b.scheduled_date ? (
-                          <>{Icons.calendar}<span className="bkm-sched-confirmed">{formatDate(b.scheduled_date)}{b.scheduled_time ? ` · ${formatTime12h(b.scheduled_time)}` : ''}</span></>
-                        ) : (
-                          <>{Icons.calendar}<span className="bkm-sched-preferred">Prefers {formatDate(b.preferred_date)}{b.preferred_time ? ` · ${b.preferred_time}` : ''}</span></>
-                        )}
-                      </div>
-                    )}
-
-                    {canManage && (b.status === 'quoted' || b.status === 'confirmed') && (
-                      <div className="bkm-schedule-inline">
-                        <div className="qp-composer-fields">
-                          <div className="qp-composer-field">
-                            <label>Date</label>
-                            <input
-                              type="date"
-                              min={new Date().toISOString().slice(0, 10)}
-                              value={editSchedDate[b.id] ?? b.scheduled_date ?? b.preferred_date ?? ''}
-                              onChange={(e) => setEditSchedDate((p) => ({ ...p, [b.id]: e.target.value }))}
-                            />
-                          </div>
-                          <div className="qp-composer-field">
-                            <label>Time</label>
-                            <input
-                              type="time"
-                              value={editSchedTime[b.id] ?? b.scheduled_time ?? b.preferred_time ?? ''}
-                              onChange={(e) => setEditSchedTime((p) => ({ ...p, [b.id]: e.target.value }))}
-                            />
-                          </div>
-                          <div className="qp-composer-field">
-                            <label>Duration</label>
-                            <select
-                              value={editDuration[b.id] ?? String(b.duration_minutes || 120)}
-                              onChange={(e) => setEditDuration((p) => ({ ...p, [b.id]: e.target.value }))}
-                            >
-                              {[60, 90, 120, 180, 240, 360].map((minutes) => (
-                                <option key={minutes} value={minutes}>
-                                  {minutes >= 60 ? `${minutes / 60}h` : `${minutes}m`}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                        {canOverrideSchedule && (
-                          <div className="qp-composer-fields" style={{ marginTop: '8px' }}>
-                            <label className="bkm-chip" style={{ cursor: 'pointer' }}>
-                              <input
-                                type="checkbox"
-                                checked={Boolean(overrideConflict[b.id])}
-                                onChange={(e) => setOverrideConflict((p) => ({ ...p, [b.id]: e.target.checked }))}
-                              />
-                              Override conflicts
-                            </label>
-                            <label className="bkm-chip" style={{ cursor: 'pointer' }}>
-                              <input
-                                type="checkbox"
-                                checked={Boolean(overrideBounds[b.id])}
-                                onChange={(e) => setOverrideBounds((p) => ({ ...p, [b.id]: e.target.checked }))}
-                              />
-                              Override bounds
-                            </label>
-                            {(overrideConflict[b.id] || overrideBounds[b.id]) && (
-                              <div className="qp-composer-field" style={{ minWidth: '260px', flex: '1 1 260px' }}>
-                                <label>Override reason</label>
-                                <input
-                                  type="text"
-                                  value={overrideReason[b.id] ?? ''}
-                                  onChange={(e) => setOverrideReason((p) => ({ ...p, [b.id]: e.target.value }))}
-                                  placeholder="Required for audited override"
-                                />
-                              </div>
-                            )}
-                          </div>
-                        )}
-                        <div style={{ display: 'grid', gap: '6px', marginTop: '8px' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <span className="bkm-edit-label">Smoku schedule suggestions</span>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-outline"
-                              disabled={scheduleSuggestionLoading === b.id}
-                              onClick={() => loadScheduleSuggestions(b)}
-                            >
-                              {scheduleSuggestionLoading === b.id ? 'Finding...' : 'Suggest times'}
-                            </button>
-                          </div>
-                          {scheduleSuggestions[b.id]?.length > 0 && (
-                            <div className="bkm-slot-options">
-                              {scheduleSuggestions[b.id].map((slot) => (
-                                <button
-                                  key={`${slot.date}-${slot.time}-${slot.duration_minutes}`}
-                                  type="button"
-                                  className="bkm-slot-option"
-                                  onClick={() => {
-                                    setEditSchedDate((p) => ({ ...p, [b.id]: slot.date }))
-                                    setEditSchedTime((p) => ({ ...p, [b.id]: slot.time }))
-                                    setEditDuration((p) => ({ ...p, [b.id]: String(slot.duration_minutes) }))
-                                  }}
-                                  title={slot.rationale}
-                                >
-                                  <span className="bkm-slot-option-label">{slot.label}</span>
-                                  <span className="bkm-slot-option-dur">{slot.duration_minutes >= 60 ? `${slot.duration_minutes / 60}h` : `${slot.duration_minutes}m`}</span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            disabled={updatingId === b.id}
-                            onClick={() => handleRescheduleBooking(b)}
-                          >
-                            Save time
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-danger"
-                            disabled={updatingId === b.id}
-                            onClick={() => {
-                              if (confirm('Cancel this booking and remove the calendar event?')) handleCancelBooking(b)
-                            }}
-                          >
-                            Cancel booking
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* ── Client notes ── */}
-                    {b.client_notes && (
-                      <p className="bkm-client-notes">{Icons.note} {b.client_notes}</p>
-                    )}
-
-                    {/* ── Quote history (quoted/confirmed) ── */}
-                    {(b.status === 'quoted' || b.status === 'confirmed') && bookingQuotes[b.id] && bookingQuotes[b.id].length > 0 && (
-                      <div className="bkm-quote-status">
-                        <h4 className="bkm-schedule-title">Quote History</h4>
-                        {bookingQuotes[b.id].map((q) => (
-                          <div key={q.id} className="bkm-quote-item">
-                            <div className="bkm-quote-header">
-                              <span className={`badge ${q.status === 'accepted' ? 'badge-success' : q.status === 'viewed' ? 'badge-info' : q.status === 'expired' ? 'badge-muted' : 'badge-warning'}`}>
-                                {q.status}
-                              </span>
-                              <span className="bkm-meta-item">${q.deposit_amount} deposit</span>
-                              {q.estimated_total_min && (
-                                <span className="bkm-meta-item">
-                                  Est: ${q.estimated_total_min}{q.estimated_total_max && q.estimated_total_max !== q.estimated_total_min ? `-$${q.estimated_total_max}` : ''}
-                                </span>
-                              )}
-                              <span className="bkm-meta-item">{Icons.clock} Sent {timeAgo(q.sent_at)}</span>
-                            </div>
-                            {q.selected_date && (
-                              <div className="bkm-meta-item" style={{ marginTop: '4px', color: 'var(--gold-vibrant)' }}>
-                                {Icons.calendar} Booked: {formatDate(q.selected_date)} at {formatTime12h(q.selected_time)}
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Booking lifecycle history */}
-                    {(bookingHistory[b.id] || bookingHistoryError[b.id]) && (
-                      <div className="bkm-quote-status">
-                        <h4 className="bkm-schedule-title">Booking History</h4>
-                        {bookingHistoryError[b.id] && (
-                          <div className="bkm-quote-item">
-                            <div className="bkm-quote-header">
-                              <span className="badge badge-warning">Unavailable</span>
-                              <span className="bkm-meta-item">{bookingHistoryError[b.id]}</span>
-                            </div>
-                          </div>
-                        )}
-                        {bookingHistory[b.id]?.length === 0 && (
-                          <div className="bkm-quote-item">
-                            <div className="bkm-quote-header">
-                              <span className="badge badge-muted">No events</span>
-                              <span className="bkm-meta-item">No lifecycle events recorded yet</span>
-                            </div>
-                          </div>
-                        )}
-                        {bookingHistory[b.id]?.map((event) => (
-                          <div key={event.id} className="bkm-quote-item">
-                            <div className="bkm-quote-header">
-                              <span className="badge badge-info">{formatEventLabel(event.event_type)}</span>
-                              <span className="bkm-meta-item">{event.summary}</span>
-                              <span className="bkm-meta-item">{Icons.clock} {timeAgo(event.created_at)}</span>
-                            </div>
-                            <div className="bkm-meta-item" style={{ marginTop: '4px' }}>
-                              Source: {event.source}
-                              {event.reference_code ? ` · Ref ${event.reference_code}` : ''}
-                              {event.hold_token ? ` · Hold ${event.hold_token.slice(0, 8)}` : ''}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Footer removed — actions live inline in the courier bar above */}
-                  </div>
+                  {name}
+                </PageTitle>
+                <MetaList
+                  rows={[
+                    draft.guest_email ? { label: 'Email', value: draft.guest_email } : null,
+                    draft.guest_phone ? { label: 'Phone', value: draft.guest_phone } : null,
+                    draft.artist_slug ? { label: 'Artist', value: draft.artist_slug } : null,
+                    description ? { label: 'Idea', value: description } : null,
+                  ].filter((row): row is { label: string; value: string } => row !== null)}
+                />
+                {(draft.guest_email || draft.guest_phone) && (
+                  <ChipGroup aria-label={`Contact ${name}`}>
+                    {draft.guest_email && <Chip onClick={() => window.location.assign(`mailto:${draft.guest_email}`)}>Email</Chip>}
+                    {draft.guest_phone && <Chip onClick={() => window.location.assign(`tel:${draft.guest_phone}`)}>Call</Chip>}
+                  </ChipGroup>
                 )}
-              </div>
+                {draft.image_urls && draft.image_urls.length > 0 && (
+                  <PagedReferences title={`${name} references`} urls={draft.image_urls} altPrefix="Draft reference" />
+                )}
+              </Panel>
             )
           })}
-        </div>
+        </Panel>
       )}
 
-      {/* ── Reference Image Lightbox ── */}
-      {lightboxUrl && (
-        <div className="bkm-lightbox" onClick={() => setLightboxUrl(null)}>
-          <div className="bkm-lightbox-content" onClick={(e) => e.stopPropagation()}>
-            <button className="bkm-lightbox-close" onClick={() => setLightboxUrl(null)}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-              </svg>
-            </button>
-            <img src={lightboxUrl} alt="Reference" className="bkm-lightbox-img" />
-          </div>
-        </div>
+      {error && (
+        <ChipGroup label={error} aria-label="Bookings error">
+          <Chip onClick={() => setError(null)}>Dismiss</Chip>
+        </ChipGroup>
       )}
-    </div>
+
+      {isLoading && <StatusText tone="neutral">Loading bookings...</StatusText>}
+
+      {!isLoading && filtered.length === 0 && (
+        <Panel surface="well" radiusStep="md" style={panelStyle}>
+          <PageTitle
+            as="h2"
+            compact
+            meta={searchQuery ? 'Try a different search term' : 'Bookings will appear here when clients submit requests'}
+          >
+            {searchQuery ? 'No matches found' : activeTab === 'all' ? 'No bookings yet' : `No ${activeTab.replace(/_/g, ' ')} bookings`}
+          </PageTitle>
+        </Panel>
+      )}
+
+      {!isLoading && filtered.map((b) => {
+        const isExpanded = expandedId === b.id
+        const email = b.resolved_email || b.guest_email
+        const phone = b.resolved_phone || b.guest_phone
+        const approvable = isApprovableStatus(b.status)
+        const showsApproval = canApproveBooking(effectiveRole, user?.id, b.artist_id)
+          && (b.deposit_authorization_status !== 'authorized' || heldApprovalId === b.id)
+        return (
+          <Panel key={b.id} surface="raised" radiusStep="lg" bordered style={panelStyle}>
+            <PageTitle
+              as="h2"
+              compact
+              meta={[
+                b.artist_name,
+                formatStyle(b.style_preference),
+                b.placement,
+                ...requestedBookingSlots(b).map((slot) => `Requested ${formatRequestedSlot(slot.date, slot.time)}`),
+                timeAgo(b.created_at),
+              ].filter(Boolean).join(' · ')}
+              action={<Badge tone={bookingTone(b.status)}>{b.status.replace(/_/g, ' ')}</Badge>}
+            >
+              {b.resolved_name || b.client_name || 'Guest Client'}
+            </PageTitle>
+            {b.description && !isExpanded && <MetaList rows={[{ label: 'Idea', value: b.description }]} />}
+            <ChipGroup aria-label={`Booking for ${clientLabel(b)}`}>
+              <Chip selected={isExpanded} onClick={() => toggleExpand(b.id)}>
+                {isExpanded ? 'Hide details' : 'Show details'}
+              </Chip>
+              {isExpanded && !approvable && email && (
+                <Chip title={email} onClick={() => window.location.assign(`mailto:${email}`)}>Email</Chip>
+              )}
+              {isExpanded && !approvable && phone && (
+                <Chip title={phone} onClick={() => window.location.assign(`tel:${phone}`)}>Call</Chip>
+              )}
+            </ChipGroup>
+
+            {isExpanded && (
+              <>
+                {canReassign && (
+                  <ChipGroup label="Artist" aria-label="Reassign booking to artist">
+                    {!actAsArtists.some((a) => a.id === b.artist_id) && b.artist_name && (
+                      <Chip selected disabled>{b.artist_name} (current)</Chip>
+                    )}
+                    {actAsArtists.map((a) => (
+                      <Chip
+                        key={a.id}
+                        selected={a.id === b.artist_id}
+                        disabled={updatingId === b.id}
+                        onClick={() => { if (a.id !== b.artist_id) handleReassignBooking(b, a.id) }}
+                      >
+                        {a.name}
+                      </Chip>
+                    ))}
+                  </ChipGroup>
+                )}
+
+                <MetaList
+                  rows={[
+                    b.deposit_authorization_status ? { label: 'Deposit hold', value: depositHoldLabel(b.deposit_authorization_status) } : null,
+                    !approvable && email ? { label: 'Email', value: email } : null,
+                    !approvable && phone ? { label: 'Phone', value: phone } : null,
+                    phone ? { label: 'SMS reminders', value: b.sms_opt_in ? 'On' : 'Off' } : null,
+                    !approvable && b.reference_code ? { label: 'Reference', value: b.reference_code } : null,
+                    !approvable && b.size_estimate ? { label: 'Size', value: b.size_estimate } : null,
+                    !approvable && b.budget ? { label: 'Budget', value: b.budget } : null,
+                    !approvable && b.timeline ? { label: 'Timeline', value: b.timeline } : null,
+                    b.description ? { label: 'Idea', value: b.description } : null,
+                    b.client_notes ? { label: 'Client notes', value: b.client_notes } : null,
+                    b.status !== 'pending' && b.scheduled_date
+                      ? { label: 'Scheduled', value: `${formatDate(b.scheduled_date)}${b.scheduled_time ? ` · ${formatTime12h(b.scheduled_time)}` : ''}` }
+                      : null,
+                    b.status !== 'pending' && !b.scheduled_date && b.preferred_date
+                      ? { label: 'Prefers', value: `${formatDate(b.preferred_date)}${b.preferred_time ? ` · ${b.preferred_time}` : ''}` }
+                      : null,
+                  ].filter((row): row is { label: string; value: string } => row !== null)}
+                />
+
+                {!approvable && b.reference_urls && b.reference_urls.length > 0 && (
+                  <PagedReferences title={`${clientLabel(b)} references`} urls={b.reference_urls} altPrefix="Reference" />
+                )}
+
+                {/* Inquiry: the shared AInbox request card with Approve and Reply */}
+                {(isApprovableStatus(b.status) || heldApprovalId === b.id) && (
+                  <CourierBookingInquiryCard
+                    booking={b}
+                    context={{
+                      id: b.id,
+                      reference_code: b.reference_code,
+                      status: b.status,
+                      client_name: b.resolved_name || b.client_name || b.guest_name,
+                      client_email: email,
+                      client_phone: phone,
+                      artist_name: b.artist_name,
+                      description: b.description,
+                      reference_urls: b.reference_urls ?? [],
+                      booking_kind: b.booking_kind ?? 'tattoo_session',
+                      consultation_method: b.consultation_method ?? null,
+                      placement: b.placement,
+                      style_preference: b.style_preference,
+                      preferred_date: b.preferred_date,
+                      preferred_time: b.preferred_time,
+                      preferred_slots: b.preferred_slots,
+                      scheduled_date: b.scheduled_date,
+                      scheduled_time: b.scheduled_time,
+                      booking_url: ROUTES.BOOKINGS,
+                    }}
+                    threadName={b.resolved_name || b.client_name || 'Guest Client'}
+                    participantCount={undefined}
+                    loading={false}
+                    onOpenImage={(url) => setLightboxUrl(url)}
+                    slotsAsButtons={showsApproval}
+                  >
+                    {showsApproval ? (
+                      <BookingApprovalPanel
+                        // A time picked in the calendar below, or a new artist, remounts the
+                        // card so it reloads that artist's defaults with the time selected.
+                        // An inline quote bumps approvalRev so saved deposits reload too.
+                        key={`${b.id}-${b.artist_id}-${editSchedDate[b.id] ?? ''}-${editSchedTime[b.id] ?? ''}-${approvalRev[b.id] ?? 0}`}
+                        booking={b}
+                        initialSlot={editSchedDate[b.id] && editSchedTime[b.id]
+                          ? { date: editSchedDate[b.id], time: editSchedTime[b.id] }
+                          : null}
+                        initialDuration={editDuration[b.id] ? Number(editDuration[b.id]) : null}
+                        onApproved={(result) => {
+                          setHeldApprovalId(b.id)
+                          setAllBookings((prev) => prev.map((bk) => (bk.id === b.id ? { ...bk, ...result.booking } : bk)))
+                          refreshQuotesAndHistory(b.id)
+                          void completePipelineTaskForBooking(b.id)
+                        }}
+                        onMessage={() => void openReplyThread(b)}
+                        messageLabel={openingThreadId === b.id ? 'Opening thread...' : 'Reply'}
+                      />
+                    ) : canManage ? (
+                      <Button variant="ghost" size="sm" disabled={openingThreadId === b.id} onClick={() => void openReplyThread(b)}>
+                        {openingThreadId === b.id ? 'Opening thread...' : 'Reply'}
+                      </Button>
+                    ) : null}
+                  </CourierBookingInquiryCard>
+                )}
+
+                {/* Pending: pick a time, then reply with a quote or proposed slots */}
+                {canManage && b.status === 'pending' && (
+                  <Panel surface="well" radiusStep="md" style={panelStyle}>
+                    <PageTitle as="h2" compact meta="Openings come from the artist's calendar and booking rules">
+                      Schedule and reply
+                    </PageTitle>
+                    <ChipGroup label="Session length" aria-label="Session length">
+                      {[60, 90, 120, 180, 240].map((m) => (
+                        <Chip key={m} selected={(slotDuration[b.id] ?? 120) === m} onClick={() => setSlotDuration((p) => ({ ...p, [b.id]: m }))}>
+                          {bookingDurationLabel(m)}
+                        </Chip>
+                      ))}
+                    </ChipGroup>
+                    <SlotPicker
+                      bookingId={b.id}
+                      artistSlug={artistSlugById[b.artist_id] ?? null}
+                      availabilitySource={artistSourceById[b.artist_id] ?? 'none'}
+                      preferredDate={b.preferred_date}
+                      duration={slotDuration[b.id] ?? 120}
+                      onDurationChange={(d) => setSlotDuration((p) => ({ ...p, [b.id]: d }))}
+                      onSelect={(date, time, dur) => {
+                        setEditSchedDate((p) => ({ ...p, [b.id]: date }))
+                        setEditSchedTime((p) => ({ ...p, [b.id]: time }))
+                        setEditDuration((p) => ({ ...p, [b.id]: String(dur) }))
+                      }}
+                    />
+                    {editSchedDate[b.id] && editSchedTime[b.id] && (
+                      <ChipGroup label="Selected time · set it in the approval card above" aria-label="Selected time">
+                        <Chip
+                          selected
+                          title="Clear selected time"
+                          onClick={() => {
+                            setEditSchedDate((p) => { const n = { ...p }; delete n[b.id]; return n })
+                            setEditSchedTime((p) => { const n = { ...p }; delete n[b.id]; return n })
+                            setEditDuration((p) => { const n = { ...p }; delete n[b.id]; return n })
+                          }}
+                        >
+                          {new Date(`${editSchedDate[b.id]}T${editSchedTime[b.id]}`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                          {' · '}
+                          {formatTime12h(editSchedTime[b.id])}
+                          {editDuration[b.id] ? ` · ${bookingDurationLabel(Number(editDuration[b.id]))}` : ''}
+                          {' · clear'}
+                        </Chip>
+                      </ChipGroup>
+                    )}
+
+                    <ChipGroup label="Reply tools" aria-label="Reply tools">
+                      <Chip
+                        disabled={galaLoading === b.id}
+                        onClick={async () => {
+                          setGalaLoading(b.id)
+                          try {
+                            const res = await bookingsApi.galaAssist(b.id)
+                            setEditNotes((p) => ({ ...p, [b.id]: res.draft }))
+                          } catch { toast.error('Gala could not generate a response') }
+                          finally { setGalaLoading(null) }
+                        }}
+                      >
+                        {galaLoading === b.id ? 'Gala drafting...' : 'Gala draft'}
+                      </Chip>
+                      <Chip
+                        onClick={() => {
+                          const template = user?.nexus_profile?.response_templates?.new_inquiry
+                            || "Hey {name}, thanks for reaching out! I'd love to work on this piece with you. Let me put together a quote and we'll get you scheduled."
+                          const clientFirst = (b.resolved_name || b.client_name || 'there').split(' ')[0]
+                          setEditNotes((p) => ({ ...p, [b.id]: template.replace(/\{name\}/g, clientFirst) }))
+                        }}
+                      >
+                        Template
+                      </Chip>
+                      <Chip selected={Boolean(quoteComposerOpen[b.id])} onClick={() => setQuoteComposerOpen((p) => ({ ...p, [b.id]: !p[b.id] }))}>
+                        Quote
+                      </Chip>
+                      <Chip selected={Boolean(slotComposerOpen[b.id])} onClick={() => setSlotComposerOpen((p) => ({ ...p, [b.id]: !p[b.id] }))}>
+                        Propose times
+                      </Chip>
+                    </ChipGroup>
+
+                    {quoteComposerOpen[b.id] && (
+                      <Panel surface="flat" radiusStep="md" bordered style={panelStyle}>
+                        <PageTitle
+                          as="h2"
+                          compact
+                          meta="Attached to your message. The client sees a Confirm or Decline card."
+                          action={<Button variant="ghost" size="sm" onClick={() => setQuoteComposerOpen((p) => ({ ...p, [b.id]: false }))}>Close</Button>}
+                        >
+                          Quote proposal
+                        </PageTitle>
+                        <TextField
+                          label="Deposit ($)"
+                          type="number" min={0} step={25} placeholder="0"
+                          value={editInlineDeposit[b.id] ?? ''}
+                          onChange={(e) => setEditInlineDeposit((p) => ({ ...p, [b.id]: e.target.value }))}
+                        />
+                        <TextField
+                          label="Est. total ($)"
+                          type="number" min={0} step={50} placeholder="Optional"
+                          value={editInlineTotal[b.id] ?? ''}
+                          onChange={(e) => setEditInlineTotal((p) => ({ ...p, [b.id]: e.target.value }))}
+                        />
+                      </Panel>
+                    )}
+
+                    {slotComposerOpen[b.id] && (
+                      <Panel surface="flat" radiusStep="md" bordered style={panelStyle}>
+                        <PageTitle
+                          as="h2"
+                          compact
+                          meta={(proposedSlots[b.id]?.length || 0) === 0
+                            ? 'Add at least one slot for the client to pick from.'
+                            : `${proposedSlots[b.id]!.length} slot${proposedSlots[b.id]!.length > 1 ? 's' : ''} ready. Client picks one.`}
+                          action={<Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setSlotComposerOpen((p) => ({ ...p, [b.id]: false }))
+                              setProposedSlots((p) => { const n = { ...p }; delete n[b.id]; return n })
+                            }}
+                          >
+                            Close
+                          </Button>}
+                        >
+                          Slot proposal
+                        </PageTitle>
+                        {(proposedSlots[b.id] || []).length > 0 && (
+                          <ChipGroup label="Proposed" aria-label="Proposed slots">
+                            {(proposedSlots[b.id] || []).map((s, i) => (
+                              <Chip
+                                key={`${s.date}-${s.time}-${i}`}
+                                selected
+                                title="Remove this slot"
+                                onClick={() => setProposedSlots((p) => ({
+                                  ...p,
+                                  [b.id]: (p[b.id] || []).filter((_, j) => j !== i),
+                                }))}
+                              >
+                                {s.label || `${s.date} ${s.time}`} · remove
+                              </Chip>
+                            ))}
+                          </ChipGroup>
+                        )}
+                        <TextField
+                          label="Date"
+                          type="date"
+                          min={new Date().toISOString().slice(0, 10)}
+                          value={slotDraftDate[b.id] ?? ''}
+                          onChange={(e) => setSlotDraftDate((p) => ({ ...p, [b.id]: e.target.value }))}
+                        />
+                        <TextField
+                          label="Time"
+                          type="time"
+                          value={slotDraftTime[b.id] ?? '11:00'}
+                          onChange={(e) => setSlotDraftTime((p) => ({ ...p, [b.id]: e.target.value }))}
+                        />
+                        <ChipGroup aria-label="Add slot">
+                          <Chip
+                            disabled={!slotDraftDate[b.id]}
+                            onClick={() => {
+                              const date = slotDraftDate[b.id]
+                              const time = slotDraftTime[b.id] ?? '11:00'
+                              if (!date || !time) return
+                              const d = new Date(`${date}T${time}`)
+                              const dur = slotDuration[b.id] ?? 120
+                              const label = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+                                + ' · ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: studioTimeZone() })
+                              setProposedSlots((p) => ({
+                                ...p,
+                                [b.id]: [...(p[b.id] || []), { date, time, duration_minutes: dur, label }],
+                              }))
+                            }}
+                          >
+                            Add slot
+                          </Chip>
+                        </ChipGroup>
+                      </Panel>
+                    )}
+
+                    <TextArea
+                      label="Response"
+                      rows={4}
+                      placeholder="Type your response..."
+                      value={editNotes[b.id] ?? ''}
+                      onChange={(e) => setEditNotes((p) => ({ ...p, [b.id]: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey && (editNotes[b.id] ?? '').trim()) {
+                          e.preventDefault()
+                          handleStatusUpdate(b.id, 'quote')
+                        }
+                      }}
+                    />
+                    <ChipGroup aria-label="Send response">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={updatingId === b.id || !(editNotes[b.id] ?? '').trim()}
+                        onClick={() => handleStatusUpdate(b.id, 'quote')}
+                      >
+                        Send
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={updatingId === b.id}
+                        onClick={() => {
+                          if (confirm('Cancel this inquiry?')) handleCancelBooking(b)
+                        }}
+                      >
+                        Cancel inquiry
+                      </Button>
+                    </ChipGroup>
+                  </Panel>
+                )}
+
+                {/* Quoted or confirmed: move the time or cancel */}
+                {canManage && (b.status === 'quoted' || b.status === 'confirmed') && (
+                  <Panel surface="well" radiusStep="md" style={panelStyle}>
+                    <PageTitle as="h2" compact>Reschedule</PageTitle>
+                    <TextField
+                      label="Date"
+                      type="date"
+                      min={new Date().toISOString().slice(0, 10)}
+                      value={editSchedDate[b.id] ?? b.scheduled_date ?? b.preferred_date ?? ''}
+                      onChange={(e) => setEditSchedDate((p) => ({ ...p, [b.id]: e.target.value }))}
+                    />
+                    <TextField
+                      label="Time"
+                      type="time"
+                      value={editSchedTime[b.id] ?? b.scheduled_time ?? b.preferred_time ?? ''}
+                      onChange={(e) => setEditSchedTime((p) => ({ ...p, [b.id]: e.target.value }))}
+                    />
+                    <ChipGroup label="Length" aria-label="Duration">
+                      {[60, 90, 120, 180, 240, 360].map((minutes) => (
+                        <Chip
+                          key={minutes}
+                          selected={(editDuration[b.id] ?? String(b.duration_minutes || 120)) === String(minutes)}
+                          onClick={() => setEditDuration((p) => ({ ...p, [b.id]: String(minutes) }))}
+                        >
+                          {bookingDurationLabel(minutes)}
+                        </Chip>
+                      ))}
+                    </ChipGroup>
+                    {canOverrideSchedule && (
+                      <ChipGroup label="Overrides" aria-label="Schedule overrides">
+                        <Chip selected={Boolean(overrideConflict[b.id])} onClick={() => setOverrideConflict((p) => ({ ...p, [b.id]: !p[b.id] }))}>
+                          Override conflicts
+                        </Chip>
+                        <Chip selected={Boolean(overrideBounds[b.id])} onClick={() => setOverrideBounds((p) => ({ ...p, [b.id]: !p[b.id] }))}>
+                          Override bounds
+                        </Chip>
+                      </ChipGroup>
+                    )}
+                    {canOverrideSchedule && (overrideConflict[b.id] || overrideBounds[b.id]) && (
+                      <TextField
+                        label="Override reason"
+                        value={overrideReason[b.id] ?? ''}
+                        onChange={(e) => setOverrideReason((p) => ({ ...p, [b.id]: e.target.value }))}
+                        placeholder="Required for audited override"
+                      />
+                    )}
+                    <ChipGroup label="Smoku schedule suggestions" aria-label="Smoku schedule suggestions">
+                      <Chip disabled={scheduleSuggestionLoading === b.id} onClick={() => loadScheduleSuggestions(b)}>
+                        {scheduleSuggestionLoading === b.id ? 'Finding...' : 'Suggest times'}
+                      </Chip>
+                      {(scheduleSuggestions[b.id] || []).map((slot) => (
+                        <Chip
+                          key={`${slot.date}-${slot.time}-${slot.duration_minutes}`}
+                          title={slot.rationale}
+                          selected={editSchedDate[b.id] === slot.date && editSchedTime[b.id] === slot.time}
+                          onClick={() => {
+                            setEditSchedDate((p) => ({ ...p, [b.id]: slot.date }))
+                            setEditSchedTime((p) => ({ ...p, [b.id]: slot.time }))
+                            setEditDuration((p) => ({ ...p, [b.id]: String(slot.duration_minutes) }))
+                          }}
+                        >
+                          {slot.label} · {bookingDurationLabel(slot.duration_minutes)}
+                        </Chip>
+                      ))}
+                    </ChipGroup>
+                    <ChipGroup aria-label="Save or cancel">
+                      <Button variant="primary" size="sm" disabled={updatingId === b.id} onClick={() => handleRescheduleBooking(b)}>
+                        Save time
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={updatingId === b.id}
+                        onClick={() => {
+                          if (confirm('Cancel this booking and remove the calendar event?')) handleCancelBooking(b)
+                        }}
+                      >
+                        Cancel booking
+                      </Button>
+                    </ChipGroup>
+                  </Panel>
+                )}
+
+                {(b.status === 'quoted' || b.status === 'confirmed') && bookingQuotes[b.id] && bookingQuotes[b.id].length > 0 && (
+                  <ReceiptBlock
+                    eyebrow="Quote history"
+                    rows={bookingQuotes[b.id].map((q) => ({
+                      label: `${q.status} · sent ${timeAgo(q.sent_at)}`,
+                      value: [
+                        `$${q.deposit_amount} deposit`,
+                        q.estimated_total_min
+                          ? `Est $${q.estimated_total_min}${q.estimated_total_max && q.estimated_total_max !== q.estimated_total_min ? `-$${q.estimated_total_max}` : ''}`
+                          : null,
+                        q.selected_date ? `Booked ${formatDate(q.selected_date)} at ${formatTime12h(q.selected_time)}` : null,
+                      ].filter(Boolean).join(' · '),
+                      valueColor: quoteColor(q.status),
+                    }))}
+                  />
+                )}
+
+                {(bookingHistory[b.id] || bookingHistoryError[b.id]) && (
+                  <ReceiptBlock
+                    eyebrow="Booking history"
+                    note={bookingHistoryError[b.id]
+                      ? `Unavailable: ${bookingHistoryError[b.id]}`
+                      : bookingHistory[b.id]?.length === 0 ? 'No lifecycle events recorded yet' : undefined}
+                    rows={(bookingHistory[b.id] || []).map((event) => ({
+                      label: `${formatEventLabel(event.event_type)} · ${timeAgo(event.created_at)}`,
+                      value: [
+                        event.summary,
+                        `Source: ${event.source}`,
+                        event.reference_code ? `Ref ${event.reference_code}` : null,
+                        event.hold_token ? `Hold ${event.hold_token.slice(0, 8)}` : null,
+                      ].filter(Boolean).join(' · '),
+                    }))}
+                  />
+                )}
+              </>
+            )}
+          </Panel>
+        )
+      })}
+    </Panel>
   )
 }
-
-
-

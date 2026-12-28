@@ -2751,6 +2751,7 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
     const keepDeposits = params.get('workflow') === 'deposits' && canViewArtistDeposits
     const keepEmailFoundry = params.get('workflow') === 'email-foundry' && canOpenEmailFoundry
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address bar is the outside system this follows
     setPendingTab(null)
     setActiveTab(nextTab)
     setHubSurface(nextHubSurface)
@@ -2784,6 +2785,7 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
   useEffect(() => {
     if (role !== 'artist' || requestedArtistScroll || requestedConnections || requestedDeposits || requestedEmailFoundry) return
     if (forceArtistTour) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the tour flag lives in the address bar and in storage
       setArtistTourVisible(true)
       return
     }
@@ -3065,6 +3067,7 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
   }, [canUseArtistHub, profileState, user?.id])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- each loader marks itself loading, then fetches
     if (activeTab === 'table') loadConversations()
     if (activeTab === 'hub' && canUseArtistHub) loadArtistProfile()
     if (activeTab === 'club') loadClub()
@@ -3484,6 +3487,7 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
 
   useEffect(() => {
     if (!threadId) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- another conversation starts empty while it loads
     setThreadMessages([])
     setThreadDraft('')
     setThreadSendError(null)
@@ -4671,7 +4675,7 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
   // Read through a ref so a retargeted tab tap does not hand PortalMotion a
   // new callback mid-exit, which would restart the exit animation.
   const pendingTabRef = useRef(pendingTab)
-  pendingTabRef.current = pendingTab
+  useEffect(() => { pendingTabRef.current = pendingTab }, [pendingTab])
   const completeTabTransition = useCallback(() => {
     const nextTab = pendingTabRef.current
     if (!nextTab) return
@@ -4748,6 +4752,7 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
     const [request] = requests
     if (request) {
       const askedFor = requestedBookingSlots(request)[0]
+      // eslint-disable-next-line react-hooks/refs -- the refs are read when it is pressed, not while drawing
       homeDeck.push({
         id: 'requests',
         look: 'huddl',
@@ -4770,6 +4775,7 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
     const [thread] = threads
     if (thread) {
       const words = lastWords(thread)
+      // eslint-disable-next-line react-hooks/refs -- the refs are read when it is pressed, not while drawing
       homeDeck.push({
         id: 'messages',
         look: 'courier',
@@ -5080,6 +5086,7 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
         agentGlyph={openThread || !canUsePortalAi ? undefined : agent.glyph}
         agentName={openThread || !canUsePortalAi ? undefined : agent.name}
         onOpenAgent={openPageAgent}
+        // eslint-disable-next-line react-hooks/refs -- the refs are read when it is pressed, not while drawing
         onAskAgent={openPageAgent ? (text) => {
           openPageAgent()
           void sendAgentMessage(text)

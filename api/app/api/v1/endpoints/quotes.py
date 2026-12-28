@@ -689,7 +689,7 @@ async def _collector_deposit_offer(
 async def get_collector_deposit_offer(
     conversation_id: UUID,
     booking_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     offer, _ = await _collector_deposit_offer(db, booking_id, conversation_id, current_user.id)
@@ -701,7 +701,7 @@ async def start_collector_deposit_checkout(
     conversation_id: UUID,
     booking_id: UUID,
     body: CollectorDepositCheckout,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
     current_user: User = Depends(get_current_user),
 ):
     offer, quote = await _collector_deposit_offer(db, booking_id, conversation_id, current_user.id, lock_booking=True)

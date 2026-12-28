@@ -112,7 +112,7 @@
 
 @media (hover: hover) {
   .scroll-tile:hover .scroll-tile-meta {
-    color: var(--gold);
+    color: var(--gold-vibrant);
     opacity: 1;
   }
 }
@@ -838,7 +838,7 @@
 @media (hover: hover) {
   .scroll-doc-row-action:hover {
     border-color: rgba(166, 125, 67, 0.38);
-    color: var(--gold);
+    color: var(--gold-vibrant);
   }
 }
 
