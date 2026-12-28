@@ -20,6 +20,17 @@ carried inside the app. One app serves every studio.
 - App and privacy (`/dashboard/app-settings`, web and iPhone) holds the lock,
   notifications, AI permission, reporting, and account deletion.
 
+## The iPhone shell
+
+`mobile/` holds the Xcode project (`mobile/ios/App`), made with Capacitor.
+`npm run build --prefix mobile` rebuilds the pages and copies them in.
+`RyozanShellPlugin.swift` answers `src/native/bridge.ts`; `AppLock.swift` is the
+Face ID cover. The app is iPhone only and portrait only.
+
+`.github/workflows/ios.yml` builds it on GitHub's Macs, then walks through it on
+a simulated iPhone against a throwaway studio on the same machine, and keeps the
+pictures as the `iphone-walkthrough` artifact.
+
 ## A brand's own app
 
 Set `VITE_NATIVE_STUDIO_URL=https://studio.example.com` when building. The app
@@ -34,7 +45,7 @@ address the app's own pages have on the phone.
 
 ## Not done yet
 
-- The Xcode project and its Swift half (`RyozanShell`), and the build on GitHub's Macs.
+- Signing and sending builds to Apple. That waits for the owner's App Store Connect key.
 - Email Foundry's editor loads its files from the server by relative path, so it
   opens on the web only.
 - Sign-in lasts as long as `ACCESS_TOKEN_EXPIRE_MINUTES` (24 hours by default),

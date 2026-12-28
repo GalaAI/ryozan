@@ -1,0 +1,115 @@
+name: iPhone app
+
+# Builds the iPhone app and walks through it on a simulator, against a studio that
+# lives only on this runner with made-up people. No secrets, no signing, nothing
+# leaves for Apple.
+on:
+  push:
+    branches: ["feat/iphone-app"]
+  pull_request:
+    paths: ["mobile/**", "app/src/native/**", ".github/workflows/ios.yml"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: Build and walk through
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres@127.0.0.1:5432/e2e
+      DATABASE_SYNC_URL: postgresql://postgres@127.0.0.1:5432/e2e
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            mobile/package-lock.json
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+
+      - name: Install what each part lists
+        run: |
+          npm ci --prefix app --ignore-scripts &
+          npm ci --prefix mobile --ignore-scripts &
+          pip install -r api/requirements.txt > pip.log 2>&1 &
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install postgresql@16 > brew.log 2>&1 &
+          for job in $(jobs -p); do wait "$job" || { tail -40 pip.log brew.log; exit 1; }; done
+
+      - name: Pages the app carries
+        run: |
+          npm run build --prefix mobile
+
+      - name: Start a local studio at https://moth.ryozan.app
+        run: |
+          PG="$(brew --prefix postgresql@16)/bin"
+          "$PG/initdb" -D "$RUNNER_TEMP/pg" -U postgres --auth=trust > /dev/null
+          "$PG/pg_ctl" -D "$RUNNER_TEMP/pg" -o "-p 5432 -k $RUNNER_TEMP" -l "$RUNNER_TEMP/pg.log" -w start
+          "$PG/createdb" -h 127.0.0.1 -U postgres e2e
+          (cd api && alembic upgrade head && python ../mobile/e2e/seed.py)
+          (cd api && nohup uvicorn main:app --host 127.0.0.1 --port 18810 > "$RUNNER_TEMP/api.log" 2>&1 &)
+          cd "$RUNNER_TEMP"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout ca.key -out ca.crt -subj "/CN=Ryozan test CA" \
+            -addext "basicConstraints=critical,CA:TRUE" 2>/dev/null
+          openssl req -newkey rsa:2048 -nodes -keyout site.key -out site.csr -subj "/CN=moth.ryozan.app" 2>/dev/null
+          printf 'subjectAltName=DNS:moth.ryozan.app\nextendedKeyUsage=serverAuth\n' > site.ext
+          openssl x509 -req -in site.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 2 -extfile site.ext -out site.crt 2>/dev/null
+          echo "127.0.0.1 moth.ryozan.app" | sudo tee -a /etc/hosts > /dev/null
+          sudo nohup "$(which node)" "$GITHUB_WORKSPACE/mobile/e2e/https-proxy.mjs" site.crt site.key > proxy.log 2>&1 &
+          for _ in $(seq 40); do curl -sf --cacert "$RUNNER_TEMP/ca.crt" https://moth.ryozan.app/api/v1/studio/settings > /dev/null && exit 0; sleep 1; done
+          tail -30 "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/proxy.log"; exit 1
+
+      - name: Start an iPhone
+        run: |
+          xcodebuild -version
+          PHONE=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          phones = [d for r, ds in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in ds if d['name'].startswith('iPhone')]
+          pick = [d for d in phones if 'Pro' in d['name'] and 'Max' not in d['name']] or phones
+          print(pick[-1]['udid'], pick[-1]['name'], file=sys.stderr); print(pick[-1]['udid'])")
+          echo "PHONE=$PHONE" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl keychain "$PHONE" add-root-cert "$RUNNER_TEMP/ca.crt"
+          xcrun simctl spawn "$PHONE" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+
+      - name: Build the app and walk through it
+        run: |
+          set -o pipefail
+          xcodebuild test -project mobile/ios/App/App.xcodeproj -scheme App \
+            -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/walk.xcresult" CODE_SIGNING_ALLOWED=NO \
+            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*App/App|Test Case|\*\* |XCTAssert" || { tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+
+      - name: Build for a real iPhone, unsigned
+        run: |
+          xcodebuild build -project mobile/ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath "$RUNNER_TEMP/dd-device" \
+            CODE_SIGNING_ALLOWED=NO -quiet
+
+      - name: Collect the pictures
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/walk.xcresult" --output-path "$RUNNER_TEMP/out" || true
+          cp "$RUNNER_TEMP"/*.log "$RUNNER_TEMP/out/" || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: iphone-walkthrough
+          path: ${{ runner.temp }}/out
+          retention-days: 7

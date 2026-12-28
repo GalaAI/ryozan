@@ -1,0 +1,10 @@
+{
+  "appId": "app.ryozan.studio",
+  "appName": "Ryozan",
+  "webDir": "../app/dist-native",
+  "backgroundColor": "#0b0c0b",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0b0c0b"
+  }
+}

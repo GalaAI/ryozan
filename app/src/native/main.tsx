@@ -74,14 +74,14 @@ function pick(state: ShellState, link: OpenedLink | null, suggested: SavedStudio
 }
 
 async function start(): Promise<void> {
+  // A link that arrives later goes through the same door: the phone holds it, the app starts again.
+  window.addEventListener(OPEN_URL_EVENT, () => { window.location.assign('/') })
+
   // If the phone can't answer, ask for the studio again rather than show a blank screen.
   const state = await shell.state().catch((): ShellState => ({
     studio: null, recentStudios: [], lockEnabled: false, lockKind: 'none', launchUrl: null, appVersion: '',
   }))
   const link = state.launchUrl ? parseOpenedLink(state.launchUrl) : null
-
-  // A link that arrives later goes through the same door: remember it, start again.
-  window.addEventListener(OPEN_URL_EVENT, () => { window.location.assign('/') })
 
   if (lockedStudio) {
     const studio = { origin: lockedStudio, name: state.studio?.name ?? '' }
