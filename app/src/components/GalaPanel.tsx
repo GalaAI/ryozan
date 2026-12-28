@@ -11,7 +11,7 @@
  */
 
 import { REWARDS_VISIBLE } from '../lib/hidden-areas'
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { Fragment, lazy, Suspense, useState, useRef, useEffect, useCallback, type KeyboardEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../stores/auth'
 import { getToken, API_BASE, type GalaActionIntent, type GalaChatComponent } from '../lib/api'
@@ -62,6 +62,10 @@ interface CourierWorkspaceState {
   workspaceNote?: string
 }
 
+// The booking and reply cards bring the whole Inbox with them, so they load on first use.
+const AgentBookingCard = lazy(() => import('./courier/AgentWorkCards').then((cards) => ({ default: cards.AgentBookingCard })))
+const AgentReplyCard = lazy(() => import('./courier/AgentWorkCards').then((cards) => ({ default: cards.AgentReplyCard })))
+
 /* Rich Component Renderers */
 
 function BookingListComponent({ data, onSelect }: { data: Record<string, unknown>; onSelect?: (ids: string[]) => void }) {
@@ -70,7 +74,8 @@ function BookingListComponent({ data, onSelect }: { data: Record<string, unknown
 
   const toggle = (id: string) => {
     setSelected(prev => {
-      const next = new Set(prev)
+      // Without a list to pick from, a tap opens that one request here.
+      const next = new Set(onSelect ? prev : prev.has(id) ? [id] : [])
       if (next.has(id)) next.delete(id)
       else next.add(id)
       onSelect?.(Array.from(next))
@@ -83,10 +88,19 @@ function BookingListComponent({ data, onSelect }: { data: Record<string, unknown
   return (
     <div className="gala-component gala-booking-list">
       {bookings.map((b) => (
+        <Fragment key={String(b.id)}>
         <div
-          key={String(b.id)}
           className={`gala-booking-card${selected.has(String(b.id)) ? ' selected' : ''}`}
           onClick={() => data.selectable && toggle(String(b.id))}
+          {...(data.selectable ? {
+            role: 'button', tabIndex: 0,
+            ...(onSelect ? { 'aria-pressed': selected.has(String(b.id)) } : { 'aria-expanded': selected.has(String(b.id)) }),
+            onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              toggle(String(b.id))
+            },
+          } : {})}
           style={{ cursor: data.selectable ? 'pointer' : 'default' }}
         >
           <div className="gala-booking-card-top">
@@ -104,6 +118,8 @@ function BookingListComponent({ data, onSelect }: { data: Record<string, unknown
             </span>
           )}
         </div>
+        {!onSelect && selected.has(String(b.id)) ? <Suspense fallback={null}><AgentBookingCard bookingId={String(b.id)} /></Suspense> : null}
+        </Fragment>
       ))}
     </div>
   )
@@ -171,14 +187,23 @@ function WebResultsComponent({ data }: { data: Record<string, unknown> }) {
 }
 
 function ClientCardComponent({ data }: { data: Record<string, unknown> }) {
-  const name = String(data.name || data.client_name || 'Client')
-  const details = Object.entries(data).filter(([key]) => !['name', 'client_name', 'id'].includes(key))
+  // A lookup answers with a list of accounts, or of bookings made without one.
+  const found = (Array.isArray(data.users) ? data.users : Array.isArray(data.bookings) ? data.bookings : [data]) as Record<string, unknown>[]
   return (
     <div className="gala-component gala-client-card">
-      <strong>{name}</strong>
-      {details.slice(0, 6).map(([key, value]) => (
-        <span key={key}>{key.replace(/_/g, ' ')}: {String(value ?? '')}</span>
-      ))}
+      {found.map((client, index) => {
+        const count = Number(client.booking_count)
+        const details = [
+          client.email || client.guest_email,
+          Number.isFinite(count) ? `${count} ${count === 1 ? 'booking' : 'bookings'}` : client.status,
+        ].filter(Boolean).map(String)
+        return (
+          <div key={String(client.id ?? index)}>
+            <strong>{String(client.name || client.client_name || client.guest_name || 'Client')}</strong>
+            {details.map((detail) => <span key={detail} style={{ display: 'block' }}>{detail}</span>)}
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -198,6 +223,8 @@ function UnavailableActionsComponent({ data }: { data: Record<string, unknown> }
 
 export function GalaComponentRenderer({ component, onSelect }: { component: GalaChatComponent; onSelect?: (ids: string[]) => void }) {
   switch (component.type) {
+    case 'booking-card': return <Suspense fallback={null}><AgentBookingCard bookingId={String(component.data.booking_id)} /></Suspense>
+    case 'reply-card': return <Suspense fallback={null}><AgentReplyCard cardId={String(component.data.id)} conversationId={String(component.data.conversation_id)} name={String(component.data.name || 'Client')} draft={String(component.data.draft || '')} /></Suspense>
     case 'booking-list': return <BookingListComponent data={component.data} onSelect={onSelect} />
     case 'client-card': return <ClientCardComponent data={component.data} />
     case 'stat-card': return <StatCardComponent data={component.data} />

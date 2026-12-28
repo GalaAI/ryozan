@@ -207,6 +207,8 @@ class BookingApprovalDefaults(BaseModel):
     stripe_ready: bool
     can_self_onboard: bool
     artist_name: str
+    # Reads the artist's open times for a day typed on the card.
+    artist_slug: str | None = None
 
 
 class BookingApprovalResult(BaseModel):
@@ -216,6 +218,8 @@ class BookingApprovalResult(BaseModel):
     deposit_link_sent: bool
     stripe_ready: bool
     email_queued: bool
+    # True when this studio has no way to send email yet, so nobody was emailed.
+    email_off: bool = False
     # Returned to the approving staff member so a phone-only collector can still
     # be sent the link by text or in Courier.
     deposit_url: str | None = None

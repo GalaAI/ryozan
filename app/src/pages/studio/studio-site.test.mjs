@@ -18,7 +18,7 @@ const entry = `
   import { StudioHomeView } from './StudioHomePage'
   import { StudioStoryView } from './StudioStoryPage'
   import { StudioArtistView } from './StudioArtistPage'
-  import { SitePage, siteEdits, siteGaps, startingSite } from '@ryozan/ui'
+  import { SitePage, carryChange, siteEdits, siteGaps, startingSite } from '@ryozan/ui'
   import { siteFlash, siteShop } from '../../lib/studio-website'
   import { normalizeStudioSettings, resolvePublicSiteMode } from '../../lib/studio-settings'
   const page = (element, path = '/') => renderToStaticMarkup(
@@ -26,7 +26,7 @@ const entry = `
   export const settingsFrom = normalizeStudioSettings
   export { resolvePublicSiteMode }
   export const home = (settings, artists = []) => page(h(StudioHomeView, { settings, artists }))
-  export { siteEdits, siteFlash, siteGaps, siteShop, startingSite }
+  export { carryChange, siteEdits, siteFlash, siteGaps, siteShop, startingSite }
   export const built = (props) => renderToStaticMarkup(h(SitePage, { artists: [], flash: [], ...props }))
   export const story = (settings) => page(h(StudioStoryView, { settings }), '/our-story')
   export const artist = (settings, load) => page(h(StudioArtistView, { settings, load }), '/artist/x')
@@ -215,4 +215,41 @@ test('flash without a picture is not listed', () => {
     { id: '1', name: 'Moth', image_url: 'https://cdn.example.test/m.jpg', preview_url: null, price: 180 },
     { id: '2', name: 'Lost', image_url: null, preview_url: null, price: null },
   ]), [{ id: '1', title: 'Moth', image: 'https://cdn.example.test/m.jpg', price: '$180' }])
+})
+
+test('a change by the agent applies and undoes cleanly over random edits, keeping what was typed later', () => {
+  const { carryChange, siteEdits, startingSite } = site
+  // Seeded, so a failure repeats.
+  let seed = 7
+  const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n }
+  const kinds = ['words', 'faq', 'gallery', 'photo']
+  let n = 0
+  const edit = (draft) => {
+    const at = rnd(draft.pages.length)
+    const parts = draft.pages[at].parts
+    const part = parts.length ? parts[rnd(parts.length)] : null
+    switch (rnd(8)) {
+      case 0: return siteEdits.look(draft, { theme: ['ink', 'sage', 'plaster'][rnd(3)] })
+      case 1: return part ? siteEdits.part(draft, part.id, { title: `t${n++}` }) : draft
+      case 2: return part ? siteEdits.part(draft, part.id, { words: `w${n++}` }) : draft
+      case 3: return siteEdits.addPart(draft, at, kinds[rnd(4)]).site
+      case 4: return part ? siteEdits.removePart(draft, part.id) : draft
+      case 5: return part ? siteEdits.movePart(draft, at, part.id, rnd(2) ? 1 : -1) : draft
+      case 6: return draft.pages.length < 6 ? siteEdits.addPage(draft, `P${n++}`) : draft
+      default: return rnd(3) ? siteEdits.renamePage(draft, at, `N${n++}`) : siteEdits.removePage(draft, at)
+    }
+  }
+  const several = (draft, count) => { for (let i = 0; i < count; i++) draft = edit(draft); return draft }
+  const base = startingSite({ name: 'A', tagline: 't', story: ['s'], address: '', phone: '', email: '', hours: [], links: [] })
+  for (let round = 0; round < 3000; round++) {
+    const from = several(base, rnd(5))
+    const to = several(from, 1 + rnd(5))
+    assert.deepEqual(carryChange(from, from, to), to)
+    assert.deepEqual(carryChange(to, to, from), from)
+    const part = to.pages[0].parts[0]
+    if (!part || !from.pages[0].parts.some((other) => other.id === part.id)) continue
+    const later = siteEdits.part(to, part.id, { button: 'later' })
+    const undone = carryChange(later, to, from).pages.flatMap((page) => page.parts).find((other) => other.id === part.id)
+    assert.equal(undone?.button, 'later')
+  }
 })

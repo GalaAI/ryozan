@@ -128,6 +128,7 @@ from app.services.email import (
     FROM_SHOP,
     _format_time_12hr,
     build_booking_confirmation_html,
+    email_ready,
     process_booky_courier_outbox_once,
     render_transactional_email,
     send_email,
@@ -5288,6 +5289,7 @@ async def get_booking_approval_defaults(
         stripe_ready=_artist_stripe_ready(artist),
         can_self_onboard=current_user.id == artist.id,
         artist_name=artist.name or "Artist",
+        artist_slug=artist.slug,
     )
 
 
@@ -5542,7 +5544,8 @@ async def approve_booking_request(
         deposit_amount=deposit,
         deposit_link_sent=bool(deposit_url),
         stripe_ready=stripe_ready,
-        email_queued=email_queued,
+        email_queued=email_queued and email_ready(),
+        email_off=not email_ready(),
         deposit_url=deposit_url,
         scheduled_date=body.scheduled_date,
         scheduled_time=scheduled_time,

@@ -1311,7 +1311,10 @@ async def _upload_waiver_files(
             from app.core.database import async_session
 
             async with async_session() as db:
-                result = await db.execute(select(DocumentInstance).where(DocumentInstance.id == instance_id))
+                # Locked read, so a signature filed at the same moment is never overwritten.
+                result = await db.execute(
+                    select(DocumentInstance).where(DocumentInstance.id == instance_id).with_for_update()
+                )
                 inst = result.scalar_one_or_none()
                 if inst:
                     data = _parse_data_json(inst.data_json)

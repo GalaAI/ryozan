@@ -467,6 +467,8 @@ export interface ApprovalResult {
   deposit_amount: number
   deposit_link_sent: boolean
   email_queued: boolean
+  /** The host has no way to send email yet. */
+  email_off?: boolean
   deposit_url?: string | null
   /** Booking status after the approval: quoted while something is still due, else confirmed. */
   status?: string
@@ -689,6 +691,28 @@ export interface MediaGridProps extends React.HTMLAttributes<HTMLDivElement> {
   count: number
 }
 export const MediaGrid: React.ComponentType<MediaGridProps>
+export interface ReplyCardLine {
+  id: string
+  mine: boolean
+  from: React.ReactNode
+  when?: React.ReactNode
+  words?: React.ReactNode
+  media?: React.ReactNode
+}
+export interface ReplyCardProps {
+  name: string
+  lines: readonly ReplyCardLine[] | null
+  words: string
+  onWords: (words: string) => void
+  state: 'ready' | 'sending' | 'sent'
+  onSend: () => void
+  canSend: boolean
+  problem?: React.ReactNode
+  photoButton?: React.ReactNode
+  photos?: React.ReactNode
+  onOpen?: () => void
+}
+export const ReplyCard: React.ComponentType<ReplyCardProps>
 export interface MediaTrayItem {
   id: number
   kind: MediaTileKind

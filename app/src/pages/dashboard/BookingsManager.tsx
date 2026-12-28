@@ -1469,7 +1469,7 @@ export default function BookingsManager() {
   return (
     <Panel surface="flat" bordered={false} className="huddl-bookings-paper" style={pageStyle}>
       <PageTitle
-        meta={`Huddl queue · ${filtered.length} shown`}
+        meta={`Requests and bookings · ${filtered.length} shown`}
         action={canManage && scheduleBoard.conflictCount > 0
           ? <Badge tone="danger">{scheduleBoard.conflictCount} conflict flags</Badge>
           : undefined}
@@ -1738,7 +1738,7 @@ export default function BookingsManager() {
       )}
 
       {!isLoading && canManage && (
-        <Panel surface="raised" radiusStep="lg" bordered style={panelStyle} aria-label="Huddl schedule board">
+        <Panel surface="raised" radiusStep="lg" bordered style={panelStyle} aria-label="Schedule board">
           <PageTitle
             as="h2"
             compact
@@ -2313,7 +2313,7 @@ export default function BookingsManager() {
                         placeholder="Required for audited override"
                       />
                     )}
-                    <ChipGroup label="Smoku schedule suggestions" aria-label="Smoku schedule suggestions">
+                    <ChipGroup label="Suggested times" aria-label="Suggested times">
                       <Chip disabled={scheduleSuggestionLoading === b.id} onClick={() => loadScheduleSuggestions(b)}>
                         {scheduleSuggestionLoading === b.id ? 'Finding...' : 'Suggest times'}
                       </Chip>

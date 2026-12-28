@@ -362,7 +362,7 @@ export function BookingRequestCard({
 
         {(collectorNotes || staffNotes) && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 14rem), 1fr))', gap: 8 }}>
-            {collectorNotes && <Note label="Collector notes">{collectorNotes}</Note>}
+            {collectorNotes && <Note label="Client notes">{collectorNotes}</Note>}
             {staffNotes && <Note label="Staff notes">{staffNotes}</Note>}
           </div>
         )}

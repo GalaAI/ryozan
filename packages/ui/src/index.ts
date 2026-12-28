@@ -119,6 +119,9 @@ export type { ActionCardProps, ActionCardShell, AgentActionCard } from './compon
 export { MediaIcon, MediaTile, MediaGrid } from './components/MediaTile';
 export type { MediaTileKind, MediaTileProps, MediaGridProps } from './components/MediaTile';
 
+export { ReplyCard } from './components/ReplyCard';
+export type { ReplyCardLine, ReplyCardProps } from './components/ReplyCard';
+
 export { MediaTray } from './components/MediaTray';
 export type { MediaTrayItem, MediaTrayProps } from './components/MediaTray';
 

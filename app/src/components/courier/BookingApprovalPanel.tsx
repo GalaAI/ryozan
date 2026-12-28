@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { BookingApprovalCard, type ApprovalSlot } from '@ryozan/ui'
 import {
   bookings as bookingsApi,
+  calendar as calendarApi,
   stripeConnect,
   type Booking,
   type BookingApprovalDefaults,
@@ -27,11 +28,20 @@ import { customerPrice, formatRequestedSlot, isApprovableStatus, requestedBookin
 export type { ApprovalSlot }
 
 type ApprovableBooking = Pick<Booking, 'id' | 'status' | 'preferred_slots' | 'preferred_date' | 'preferred_time'> &
-  Partial<Pick<Booking, 'deposit_authorization_status'>>
+  Partial<Pick<Booking, 'deposit_authorization_status' | 'booking_kind'>>
 
 function errorMessage(err: unknown): string {
   if (err instanceof Error && err.message) return err.message
   return 'Could not approve this request'
+}
+
+/** What Approve will do with this deposit, before it is pressed. */
+function approvalOutcome(deposit: number, stripeReady: boolean): string {
+  if (deposit <= 0) return 'Approve books this time and tells the client.'
+  const price = `$${customerPrice(deposit)}`
+  return stripeReady
+    ? `Approve sends the client a ${price} deposit link. The time is booked once they pay.`
+    : `Approve tells the client a ${price} deposit is due. When they have paid you, approve again with no deposit to book it.`
 }
 
 export default function BookingApprovalPanel({
@@ -75,6 +85,24 @@ export default function BookingApprovalPanel({
     return () => { cancelled = true }
   }, [booking.id])
 
+  const artistSlug = defaults?.artist_slug
+  const loadOpenTimes = useMemo(
+    () => artistSlug
+      ? async (date: string, durationMinutes?: number) => {
+          const day = await calendarApi.getArtistSlots(artistSlug, {
+            start: date, end: date, durationMinutes, consultation: booking.booking_kind === 'consultation',
+          })
+          return day.slots.map((slot) => slot.time)
+        }
+      : undefined,
+    [artistSlug, booking.booking_kind],
+  )
+  // The artist's own deposit and none at all are the two amounts staff reach for.
+  const depositPresets = useMemo(
+    () => defaults && defaults.deposit_amount > 0 ? [defaults.deposit_amount, 0] : undefined,
+    [defaults],
+  )
+
   if ((!isApprovableStatus(booking.status) || booking.deposit_authorization_status === 'authorized') && !approved) return null
 
   return (
@@ -87,6 +115,9 @@ export default function BookingApprovalPanel({
       initialDuration={initialDuration}
       formatSlot={formatRequestedSlot}
       collectorPrice={customerPrice}
+      loadOpenTimes={loadOpenTimes}
+      depositPresets={depositPresets}
+      describeOutcome={(request) => approvalOutcome(request.deposit_amount, defaults?.stripe_ready ?? false)}
       onApprove={(request) => bookingsApi.approve(booking.id, {
         ...request,
         // The status this card showed: if another approval landed first, the

@@ -45,6 +45,8 @@ export interface ApprovalResult {
   deposit_amount: number;
   deposit_link_sent: boolean;
   email_queued: boolean;
+  /** The host has no way to send email yet. */
+  email_off?: boolean;
   deposit_url?: string | null;
   /** Booking status after the approval: quoted while something is still due, else confirmed. */
   status?: string;
@@ -267,17 +269,19 @@ export function BookingApprovalCard({
       : result.deposit_amount > 0
       ? `Approved for ${when}. $${collectorPrice(result.deposit_amount)} deposit due.`
       : result.status === "quoted"
-        ? `Offered ${when}. Waiting for the collector to confirm. No deposit needed.`
+        ? `Offered ${when}. Waiting for the client to confirm. No deposit needed.`
         : `Approved and booked for ${when}. No deposit needed.`;
     const email = result.already_approved
-      ? 'The collector already has this approval.'
+      ? 'The client already has this approval.'
+      : result.email_off
+      ? `Email is not set up yet, so nobody was emailed. ${result.deposit_url ? 'Send the client the deposit link below.' : 'Tell the client yourself.'}`
       : !result.email_queued
       ? result.deposit_url
-        ? 'No collector email on file. Send them the deposit link below.'
-        : 'No collector email on file, so no email was sent.'
+        ? 'No client email on file. Send them the deposit link below.'
+        : 'No client email on file, so no email was sent.'
       : result.deposit_link_sent
-        ? 'Approval email with the deposit link is queued for the collector.'
-        : 'Approval email is queued for the collector. It has no deposit link.';
+        ? 'Approval email with the deposit link is on its way to the client.'
+        : 'Approval email is on its way to the client. It has no deposit link.';
     return (
       <div style={bare ? bareShell : shell} data-booking-approval="done" aria-live="polite">
         <StatusText style={copy} tone="ok">{outcome}</StatusText>
@@ -378,12 +382,12 @@ export function BookingApprovalCard({
               value={deposit}
               onChange={(e) => setDeposit(e.target.value)}
               hint={defaults
-                ? `${DEPOSIT_SOURCE_HINT[defaults.deposit_source]}${needsDeposit ? `. Collector pays $${collectorPrice(depositValue)}` : ''}`
+                ? `${DEPOSIT_SOURCE_HINT[defaults.deposit_source]}${needsDeposit ? `. The client pays $${collectorPrice(depositValue)}` : ''}`
                 : 'Loading preset...'}
             />
             {noteMultiline ? null : (
               <TextField
-                label="Note to collector (optional)"
+                label="Note to the client (optional)"
                 value={note}
                 maxLength={1000}
                 onChange={(e) => setNote(e.target.value)}
@@ -392,7 +396,7 @@ export function BookingApprovalCard({
           </div>
           {noteMultiline && (
             <TextArea
-              label="Note to collector (optional)"
+              label="Note to the client (optional)"
               rows={3}
               value={note}
               maxLength={1000}

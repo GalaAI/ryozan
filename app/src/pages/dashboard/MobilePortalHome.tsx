@@ -1054,7 +1054,7 @@ function CodexWorkflowCard() {
 }
 
 const ARTIST_TOUR_STEPS = [
-  { selector: '[data-tour="flash"]', eyebrow: '1 of 4', title: 'Publish flash sheets', body: 'Upload one full sheet. Xar lists the visible designs and publishes the sheet to your Flash Wall.' },
+  { selector: '[data-tour="flash"]', eyebrow: '1 of 4', title: 'Publish flash sheets', body: 'Upload one full sheet. Each design is found and listed on your Flash Wall.' },
   { selector: '[data-tour="pos"]', eyebrow: '2 of 4', title: 'Take a payment', body: 'Open checkout for a card, QR, cash, saved collector, or invoice flow.' },
   { selector: '[data-tour="codex"]', eyebrow: '3 of 4', title: 'Find shop records', body: 'Codex holds your assigned Scroll, waivers, client records, and shop documents.' },
   { selector: '[data-tour="profile"]', eyebrow: '4 of 4', title: 'Keep your page current', body: 'Your bio, specialties, socials, gallery, and live artist page all start here.' },
@@ -1157,7 +1157,7 @@ function ArtistScrollWorkflowCard({ artistName, preview = false }: { artistName:
       <header className="ryozan-spyder-artist-scroll-card__intro">
         <span>Assigned by Ryozan</span>
         <strong>Complete your Artist Scroll</strong>
-        <p>{preview ? 'Founder preview. Work through the exact artist experience without saving a submission.' : 'This is one continuous record bound to your account. Fill and sign it yourself, or ask Smoku below for guidance. Smoku cannot accept terms, sign, or submit on your behalf.'}</p>
+        <p>{preview ? 'Founder preview. Work through the exact artist experience without saving a submission.' : 'This is one continuous record bound to your account. Fill and sign it yourself, or ask Rochishin below for guidance. Rochishin cannot accept terms, sign, or submit on your behalf.'}</p>
       </header>
       <Suspense fallback={<PortalContentSkeleton variant="panel" label="Loading Artist Scroll" />}>
         <ArtistScroll artistName={artistName} layout="continuous" preview={preview} />
@@ -1239,7 +1239,7 @@ function CollectorHuddlPage({ bookings, nowMs, selectedDate, pass, onSelectDate,
   return (
     <>
       <div data-portal-enter>
-        <PageTitle action={headerAction}>Huddl</PageTitle>
+        <PageTitle action={headerAction}>Books</PageTitle>
       </div>
       <PortalCalendar
         bookings={bookings}
@@ -3434,7 +3434,7 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
             presentation: 'card',
             body: <ActionCard
               card={memoryCard}
-              agentName="Mercury"
+              agentName="Taisō"
               accent="#B795E8"
               accentRgb="183,149,232"
               commitLabel="Create memory"
@@ -5103,7 +5103,7 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
                 <small>{conversationThreadMeta(openThread)}</small>
               </span>
               {!isCollector && canUsePortalAi ? (
-                <IconButton label={`Ask Mercury about ${conversationTitle(openThread)}`} shape="pill" onClick={() => askMercuryAbout(openThread)}>
+                <IconButton label={`Ask Taisō about ${conversationTitle(openThread)}`} shape="pill" onClick={() => askMercuryAbout(openThread)}>
                   <MercuryMark />
                 </IconButton>
               ) : null}
@@ -5127,14 +5127,14 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
             // Courier threads and plain agent chat all fill the shell to the
             // top edge, and what they show fills the thread (no nested box).
             placement="page"
-            ariaLabel={artistScrollWorkflowActive ? 'Smoku Artist Scroll' : bookyDebriefActive ? 'Booky debrief' : hubWorkflowActive ? `${agent.name} Hub workflow` : undefined}
+            ariaLabel={artistScrollWorkflowActive ? 'Artist Scroll help' : bookyDebriefActive ? 'Booky debrief' : hubWorkflowActive ? `${agent.name} Hub workflow` : undefined}
             scrim={agent.id !== 'booky'}
             agentName={agent.name}
             agentGlyph={agent.glyph}
             accent={agent.accent}
             accentRgb={agent.bloom}
             status={artistScrollWorkflowActive
-              ? 'Artist Scroll · Smoku guided fill'
+              ? 'Artist Scroll · guided fill'
               : bookyDebriefActive && selectedBookyBooking
               ? selectedBookyBooking.reference_code || bookingTitle(selectedBookyBooking)
               : bookyDebriefActive && selectedBookyDate
@@ -5199,7 +5199,7 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
                       }}
                     >
                       {artistScrollWorkflowActive
-                          ? 'Ask Smoku about this Artist Scroll'
+                          ? 'Ask about this Artist Scroll'
                           : bookyDebriefActive
                             ? 'Ask Booky about this day'
                             : agent.suggestion}

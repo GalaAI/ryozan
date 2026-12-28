@@ -502,7 +502,7 @@ export default function FlashManager({ artistId, compact = false, stage, onStage
     cropInteractionRef.current = null
     const finalCrop = cropDraftRef.current
     if (!finalCrop || finalCrop.w < 2 || finalCrop.h < 2) {
-      setError('Frame the usable flash sheet area before Xar segments it.')
+      setError('Frame the usable flash sheet area before the designs are cut out.')
       return
     }
     setError(null)
@@ -528,7 +528,7 @@ export default function FlashManager({ artistId, compact = false, stage, onStage
   const confirmCrop = useCallback(async () => {
     if (!selectedSheet) return
     if (!cropDraft || cropDraft.w < 2 || cropDraft.h < 2) {
-      setError('Frame the usable flash sheet area before Xar segments it.')
+      setError('Frame the usable flash sheet area before the designs are cut out.')
       return
     }
     const scopeVersion = artistScopeVersionRef.current

@@ -2645,7 +2645,7 @@ export interface GalaChatHistoryMessage {
 }
 
 export interface GalaChatComponent {
-  type: 'booking-list' | 'client-card' | 'schedule-view' | 'stat-card' | 'waiver-status' | 'action-buttons' | 'web-results'
+  type: 'booking-list' | 'client-card' | 'schedule-view' | 'stat-card' | 'waiver-status' | 'action-buttons' | 'web-results' | 'booking-card' | 'reply-card'
   data: Record<string, unknown>
 }
 
@@ -2956,6 +2956,7 @@ export interface BookingApprovalDefaults {
   stripe_ready: boolean
   can_self_onboard: boolean
   artist_name: string
+  artist_slug?: string | null
 }
 
 export interface BookingApproveInput {
@@ -2978,6 +2979,8 @@ export interface BookingApprovalResult {
   deposit_link_sent: boolean
   stripe_ready: boolean
   email_queued: boolean
+  /** This studio has no way to send email yet, so nobody was emailed. */
+  email_off?: boolean
   deposit_url?: string | null
   scheduled_date: string
   scheduled_time: string

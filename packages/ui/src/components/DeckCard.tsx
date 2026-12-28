@@ -33,10 +33,6 @@ export interface DeckCardProps {
   style?: React.CSSProperties;
 }
 
-const names: Record<DeckCardLook, string> = {
-  huddl: 'Huddl', courier: 'Courier', hustl: 'Hustl', codex: 'Codex', club: 'Club', house: 'House',
-};
-
 /**
  * Each look re-points the kit's own tokens inside the card, so the parts used
  * in it (Button, MetaList) follow without knowing about looks. Values are the
@@ -136,7 +132,7 @@ export function DeckCard({
         }}
       >
         <span style={{ minWidth: 0 }}>
-          <strong style={{ color: skin.tag }}>{names[look]}</strong>{' '}{eyebrow}
+          <strong style={{ color: skin.tag }}>{eyebrow}</strong>
         </span>
         {meta ? <span style={{ flexShrink: 0 }}>{meta}</span> : null}
       </header>

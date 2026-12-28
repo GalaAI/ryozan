@@ -161,10 +161,10 @@ export default function PublicFormPage() {
                 to={`/portal?email=${encodeURIComponent(values.email as string || formData?.recipient_name || '')}&name=${encodeURIComponent(values.full_name as string || formData?.recipient_name || '')}&from=waiver`}
                 className="public-form-cta-btn"
               >
-                Join Collector's Club
+                Save it to an account
               </Link>
               <p className="public-form-cta-sub">
-                Fast check-ins, aftercare tracking, and rewards
+                Check in faster and find your aftercare in one place
               </p>
               <button
                 type="button"

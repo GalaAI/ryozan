@@ -297,7 +297,7 @@ export default function QuoteConfirmedPage() {
 
   return (
     <div className="quote-page" style={{ minHeight: '100dvh', padding: '32px 16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', background: '#0b0c0b' }}>
-      {/* -- Collector's Club Modal -- */}
+      {/* -- Make an account -- */}
       {modalPhase !== 'closed' && (
         <div style={{
           position: 'fixed',
@@ -347,14 +347,14 @@ export default function QuoteConfirmedPage() {
                   letterSpacing: '1.5px',
                   margin: '0 0 8px',
                 }}>
-                  Collector's Club
+                  Keep it in one place
                 </h2>
 
                 <p style={{ color: '#e2dac2', fontSize: '0.95rem', lineHeight: 1.6, margin: '0 0 8px' }}>
-                  You're in! Want to join the Collector's Club?
+                  You're booked. Want to save this to an account?
                 </p>
                 <p style={{ color: 'rgba(232,223,207,0.65)', fontSize: '0.8rem', lineHeight: 1.5, margin: '0 0 24px' }}>
-                  Faster check-ins, rewards, side quests, exclusive drops, and future appointments auto-added to your calendar.
+                  See your appointments, message your artist and check in faster next time.
                 </p>
 
                 {error && (
@@ -466,7 +466,7 @@ export default function QuoteConfirmedPage() {
                       margin: '0 0 8px',
                       animation: 'ryozan-slide-up 0.4s ease 0.3s both',
                     }}>
-                      Welcome to the Club!
+                      Your account is ready
                     </h3>
                     <p style={{
                       color: 'var(--text, #e8dfcf)',
@@ -554,7 +554,7 @@ export default function QuoteConfirmedPage() {
               Account Created
             </p>
             <p style={{ margin: 0, color: 'var(--muted, #b9ad96)', fontSize: '0.8rem' }}>
-              Welcome to the Collector's Club!
+              Your account is ready.
             </p>
           </div>
         </div>
@@ -642,7 +642,7 @@ export default function QuoteConfirmedPage() {
             textAlign: 'center',
           }}>
             <p style={{ margin: 0, color: '#70c27b', fontSize: '0.9rem', fontWeight: 600 }}>
-              Welcome to the Collector's Club!
+              Your account is ready.
             </p>
           </div>
         )}
