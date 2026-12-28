@@ -672,6 +672,67 @@
 
 /* ── Subtab bar ──────────────────────────────────────────── */
 
+/* One quiet drop down for the kinds of papers. */
+.scroll-picker {
+  position: relative;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.scroll-picker > summary,
+.scroll-picker li > button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.4rem 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 600 1rem/1.3 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.scroll-picker > summary {
+  list-style: none;
+}
+
+.scroll-picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.scroll-picker-turn {
+  width: 8px;
+  height: 8px;
+  margin: -4px 0.5rem 0 auto;
+  border-right: 2px solid var(--text-muted);
+  border-bottom: 2px solid var(--text-muted);
+  transform: rotate(45deg);
+}
+
+.scroll-picker[open] .scroll-picker-turn {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+
+.scroll-picker ul {
+  margin: 0;
+  padding: 0 0 0.5rem;
+  list-style: none;
+}
+
+.scroll-picker li > button {
+  padding-left: 0.75rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.scroll-picker li > button[aria-current] {
+  color: var(--gold-vibrant);
+}
+
 .scroll-subtabs {
   display: flex;
   align-items: center;

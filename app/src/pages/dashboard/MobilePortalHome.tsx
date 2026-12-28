@@ -5111,7 +5111,7 @@ export default function MobilePortalHome({ role, bookings, conversations, messag
             </div>
           ) : (
             <>
-              <PageTitle action={accountAction}>Courier</PageTitle>
+              <PageTitle action={accountAction}>Inbox</PageTitle>
               <CourierCommandbar query={courierQuery} onQueryChange={setCourierQuery} onOpenRolodex={openMercuryRolodex} onCompose={openMercuryCompose} actionsAvailable={canOpenMercuryContacts} />
             </>
           )

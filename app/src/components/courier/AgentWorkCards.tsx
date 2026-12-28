@@ -10,6 +10,7 @@ import { MediaTray, ReplyCard } from '@ryozan/ui'
 import { bookings as bookingsApi, conversations as conversationsApi, type Booking, type ConversationMessage } from '../../lib/api'
 import { mediaMessage, messageWords } from '../../lib/courierMedia'
 import { canApproveBooking, isApprovableStatus } from '../../lib/format'
+import { onPhone } from '../../lib/phone'
 import { ROUTES } from '../../lib/routes'
 import { MediaUploadError, useMediaPicker } from '../../lib/useMediaPicker'
 import { CourierBookingInquiryCard } from '../../pages/dashboard/CourierLayout'
@@ -19,6 +20,13 @@ import { MediaButton } from './MediaButton'
 import { MessageMedia } from './MessageMedia'
 
 const SHOWN_MESSAGES = 4
+/** The Inbox this screen uses: the phone's own page, or the computer portal's. */
+const inboxPath = (conversationId: string) => {
+  const id = encodeURIComponent(conversationId)
+  return onPhone()
+    ? `${ROUTES.COURIER}?convo=${id}`
+    : `${ROUTES.DASHBOARD}?portal=courier&convo=${id}`
+}
 const clientName = (booking: Booking) => booking.resolved_name || booking.client_name || booking.guest_name || 'Client'
 
 export function AgentBookingCard({ bookingId }: { bookingId: string }) {
@@ -45,7 +53,7 @@ export function AgentBookingCard({ bookingId }: { bookingId: string }) {
   const openConversation = async () => {
     try {
       const id = booking.conversation_id || (await bookingsApi.ensureConversation(booking.id)).conversation_id
-      navigate(`${ROUTES.COURIER}?convo=${encodeURIComponent(id)}`)
+      navigate(inboxPath(id))
     } catch {
       setProblem('The conversation did not open. Try again from your Inbox.')
     }
@@ -188,7 +196,7 @@ export function AgentReplyCard({ cardId, conversationId, name, draft }: { cardId
         problem={problem ?? media.problem}
         photoButton={<MediaButton picker={media} disabled={state === 'sending'} />}
         photos={<MediaTray items={media.items} sending={state === 'sending'} removable={state !== 'sending'} onRemove={media.remove} />}
-        onOpen={() => navigate(`${ROUTES.COURIER}?convo=${encodeURIComponent(conversationId)}`)}
+        onOpen={() => navigate(inboxPath(conversationId))}
       />
     </div>
   )

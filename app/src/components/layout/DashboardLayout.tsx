@@ -282,23 +282,13 @@ function getNavSections(role?: string): NavSection[] {
     ]}]
   }
 
-  // Artist / Admin / Founder: clean minimal sidebar. Extras live in Toolkit + Axiom.
-  // Owners and admins also get the Mods rail: the inventory and the Ark Matrix Mod.
-  const modsRail: NavSection[] = r === 'admin' || r === 'founder'
-    ? [{ label: 'Mods', items: [
-      { to: '/dashboard/mods', label: 'Mods', icon: icons.mods, end: true },
-      { to: '/dashboard/mods?view=matrix', label: 'Matrix', icon: icons.matrix },
-    ]}]
-    : []
+  // Staff: the same four places as the portal. Everything else opens from Hub.
   return [{ label: null, items: [
     { to: '/dashboard', label: 'Home', icon: icons.dashboard, end: true },
-    { to: '/dashboard/huddle', label: 'Huddle', icon: icons.huddle },
-    ...(r === 'assistant' ? [] : [{ to: '/dashboard/hustle', label: 'Hustle', icon: icons.flash }]),
-    { to: '/dashboard/courier', label: 'Courier', icon: icons.courier },
-    ...(REWARDS_VISIBLE ? [{ to: '/dashboard/guild', label: 'Guild', icon: icons.guild }] : []),
-    { to: '/dashboard/vault', label: 'Vault', icon: icons.vault },
-    { to: '/dashboard/herald', label: 'Herald', icon: icons.herald },
-  ]}, ...modsRail]
+    { to: '/dashboard/bookings', label: 'Books', icon: icons.huddle },
+    { to: '/dashboard/courier', label: 'Inbox', icon: icons.courier },
+    { to: '/dashboard?portal=hub', label: 'Hub', icon: icons.vault },
+  ]}]
 }
 
 function getDevModeMeta(): DevModeMeta | null {

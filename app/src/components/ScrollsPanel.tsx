@@ -12,6 +12,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
+import { REWARDS_VISIBLE } from '../lib/hidden-areas'
 import '../styles/scroll-tiles.css'
 import {
   listScrollCategories,
@@ -2100,6 +2101,7 @@ function AddScrollTabWizard({
 export default function ScrollsPanel({ initialCategory = 'artist' }: { initialCategory?: string } = {}) {
   const { user } = useAuthStore()
   const isFounderOrAdmin = user?.role === 'founder' || user?.role === 'admin'
+  const pickerRef = useRef<HTMLDetailsElement>(null)
   const [categories, setCategories] = useState<ScrollCategory[]>(BUILTIN_CATEGORIES)
   const [, setCatsLoading] = useState(true)
   const [activeSlug, setActiveSlug] = useState<string>(() => {
@@ -2383,6 +2385,7 @@ export default function ScrollsPanel({ initialCategory = 'artist' }: { initialCa
   // the same role gate, while this filter prevents the tab from flashing for staff.
   const visibleCategories = categories
     .filter(c => c.slug !== OWNER_ARCHIVE_SLUG || user?.role === 'founder')
+    .filter(c => c.slug !== 'quests' || REWARDS_VISIBLE)
     .concat(isFounderOrAdmin ? [CLIENT_RECORDS_CATEGORY] : [])
   const activeCat = visibleCategories.find(c => c.slug === activeSlug)
   const isOwnerArchive = activeSlug === OWNER_ARCHIVE_SLUG
@@ -2394,31 +2397,46 @@ export default function ScrollsPanel({ initialCategory = 'artist' }: { initialCa
   return (
     <div style={{ padding: '1rem 1.25rem', paddingBottom: 'var(--hotbar-clearance, 100px)' }}>
 
-      {/* ── Subtab bar ── */}
-      <div className="scroll-subtabs">
-        {visibleCategories.map(cat => (
-          <button
-            key={cat.slug}
-            className={`scroll-subtab${activeSlug === cat.slug ? ' active' : ''}`}
-            onClick={() => {
-              setActiveSlug(cat.slug)
-              setSelectedArtistId(null)
-              setArtistScrollData(null)
-              setAddPanelSlug(null)
-            }}
-          >
-            <ScrollTabIcon slug={cat.slug} />
-            {cat.label}
-          </button>
-        ))}
-        <button
-          className="scroll-subtab scroll-subtab-add"
-          onClick={() => setShowWizard(true)}
-          title="Add a new scroll tab"
-        >
-          +
-        </button>
-      </div>
+      {/* ── Which papers: one quiet drop down instead of a row of tabs ── */}
+      <details ref={pickerRef} className="scroll-picker">
+        <summary>
+          <ScrollTabIcon slug={activeSlug} />
+          <span>{activeCat?.label ?? 'Papers'}</span>
+          <span className="scroll-picker-turn" aria-hidden="true" />
+        </summary>
+        <ul>
+          {visibleCategories.map(cat => (
+            <li key={cat.slug}>
+              <button
+                type="button"
+                aria-current={activeSlug === cat.slug ? 'true' : undefined}
+                onClick={() => {
+                  setActiveSlug(cat.slug)
+                  setSelectedArtistId(null)
+                  setArtistScrollData(null)
+                  setAddPanelSlug(null)
+                  pickerRef.current?.removeAttribute('open')
+                }}
+              >
+                <ScrollTabIcon slug={cat.slug} />
+                {cat.label}
+              </button>
+            </li>
+          ))}
+          <li>
+            <button
+              type="button"
+              onClick={() => {
+                pickerRef.current?.removeAttribute('open')
+                setShowWizard(true)
+              }}
+            >
+              <span aria-hidden="true">+</span>
+              Add a kind of paper
+            </button>
+          </li>
+        </ul>
+      </details>
 
       {/* ── Artist tab ── */}
       {activeSlug === 'artist' && (
