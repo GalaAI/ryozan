@@ -540,7 +540,7 @@ a:hover { color: var(--bone-white); text-decoration: none; }
   margin: 0 0 0.2rem;
 }
 
-/* "Justin Walker" display name → Bebas Neue, large, bone-white */
+/* Artist display name → Bebas Neue, large, bone-white */
 .nexus-greeting .home-name {
   font-family: 'Bebas Neue', 'Oswald', sans-serif;
   font-weight: 400;
