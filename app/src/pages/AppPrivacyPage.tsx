@@ -67,12 +67,27 @@ export default function AppPrivacyPage() {
         </section>
 
         <section>
-          <h2>7. Security and your choices</h2>
+          <h2>7. AI helpers</h2>
+          <p>Gala and the other helpers are AI. When you use them, your message, any photo you add, your name and the bookings they need are sent to the AI company this studio uses, so it can write an answer. The iPhone app asks your permission before the first time, and you can change your answer under App and privacy.</p>
+        </section>
+
+        <section>
+          <h2>8. Deleting your account</h2>
+          <p>You can delete your account yourself: sign in, open your account menu, choose App and privacy, then Delete my account. Your name, contact details, photos, saved connections and the messages you wrote are removed right away and can&apos;t be brought back. The studio keeps signed consent forms with their appointments, and payment records, for as long as the law requires.</p>
+        </section>
+
+        <section>
+          <h2>9. iPhone app</h2>
+          <p>If you turn on notifications, the app stores the address Apple gives your phone so the studio can reach it, and removes it when you turn them off. Face ID is checked by your phone; the app never sees your face or passcode. The camera and photos are used only when you add a picture. The app doesn&apos;t track you across other apps or websites.</p>
+        </section>
+
+        <section>
+          <h2>10. Security and your choices</h2>
           <p>We use encrypted transmission, access controls, protected credentials and operational logging. No system can guarantee absolute security. You may disconnect Google Calendar from your artist account, revoke Ryozan access in your Google Account permissions, or contact us to request access, correction or deletion of eligible personal information.</p>
         </section>
 
         <section>
-          <h2>8. Contact</h2>
+          <h2>11. Contact</h2>
           <p>Questions about this policy or Google data use go to the studio that operates this Ryozan install, through the portal&apos;s Courier inbox.</p>
         </section>
       </article>

@@ -1,0 +1,83 @@
+/* Screens that exist only in the iPhone app. Tokens only: see packages/ui/src/tokens. */
+.native-screen {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--space-5) calc(var(--space-6) + env(safe-area-inset-bottom));
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+}
+
+.native-screen--over {
+  z-index: 2147483000;
+}
+
+.native-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 28rem;
+  margin: auto;
+}
+
+.native-stack form,
+.native-card-form,
+.native-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.native-card {
+  padding: var(--space-4);
+}
+
+.native-mark {
+  width: var(--space-16);
+  height: var(--space-16);
+}
+
+.native-copy {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--lh-body);
+  color: var(--text-secondary);
+}
+
+.native-error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--danger);
+}
+
+.native-list {
+  margin: 0;
+  padding-left: var(--space-5);
+  line-height: var(--lh-body);
+  color: var(--text-secondary);
+}
+
+.native-switch-studio {
+  position: fixed;
+  top: calc(var(--space-3) + env(safe-area-inset-top));
+  right: var(--space-4);
+  z-index: 2147482500;
+}
+
+/* App and privacy page, inside the portal. */
+.app-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: calc(var(--space-5) + env(safe-area-inset-top)) var(--space-4) calc(var(--space-20) + env(safe-area-inset-bottom));
+}

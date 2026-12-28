@@ -11,6 +11,8 @@ import { useAuthStore } from '../../stores/auth'
 import { quests as questsApi, type QuestWithProgress, type QuestSummary } from '../../lib/api'
 import EmailConnectQuest from '../../components/EmailConnectQuest'
 import InstallAppQuest from '../../components/InstallAppQuest'
+import PushOptIn from '../../components/PushOptIn'
+import { isNativeApp } from '../../lib/app-origin'
 
 /* ── Icon map (slug → SVG) ─────────────────────────── */
 
@@ -353,7 +355,7 @@ function QuestCard({ qp, icon, onClaim, claiming }: {
         )}
         {/* Inline email connect form for the connect-email quest */}
         {quest.slug === 'connect-email' && !done && <EmailConnectQuest />}
-        {quest.slug === 'enable-notifications' && !done && <InstallAppQuest />}
+        {quest.slug === 'enable-notifications' && !done && (isNativeApp() ? <PushOptIn /> : <InstallAppQuest />)}
       </div>
 
       {/* Rewards + Claim */}

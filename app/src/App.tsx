@@ -16,6 +16,7 @@ import { useAuthStore } from './stores/auth'
 import { getToken, hydrateToken } from './lib/api'
 import { lazyRetry } from './lib/lazyRetry'
 import { loadStudioSettings } from './hooks/useStudioSettings'
+import { isNativeApp } from './lib/app-origin'
 import { beforePublicAnalytics, isProductionAnalytics, publicAnalyticsUrl } from './lib/analyticsPrivacy'
 
 // Layouts
@@ -72,6 +73,7 @@ const ShopPage = lazyRetry(() => import('./pages/dashboard/ShopPage'))
 const HustlePage = lazyRetry(() => import('./pages/dashboard/HustlePage'))
 const HeraldsPage  = lazyRetry(() => import('./pages/dashboard/HeraldsPage'))
 const ModsPage     = lazyRetry(() => import('./pages/dashboard/ModsPage'))
+const AppSettingsPage = lazyRetry(() => import('./pages/dashboard/AppSettingsPage'))
 
 function RedirectWithSearch({ to }: { to: string }) {
   const location = useLocation()
@@ -125,6 +127,8 @@ function PortalSuspended({ children }: { children: ReactNode }) {
 
 /** /: the Ryozan product landing, or the studio's own site in studio mode. */
 function PublicHome() {
+  // The iPhone app is the portal; the website is for the browser.
+  if (isNativeApp()) return <Navigate to="/portal" replace />
   return <PublicSiteSwitch product={<AppLandingPage />} studio={<StudioHomePage />} />
 }
 
@@ -279,6 +283,7 @@ export default function App() {
           <Route path="dashboard/vault" element={<RequireRoles roles={['assistant', 'artist', 'admin', 'founder']}><Suspended><VaultPage /></Suspended></RequireRoles>} />
           <Route path="dashboard/wallet" element={<Suspended><WalletPage /></Suspended>} />
           <Route path="dashboard/messages" element={<Navigate to="/dashboard/courier" replace />} />
+          <Route path="dashboard/app-settings" element={<Suspended><AppSettingsPage /></Suspended>} />
           <Route path="dashboard/profile" element={<Suspended><ProfilePage /></Suspended>} />
           <Route path="dashboard/artist-profile" element={<RequireRoles roles={['artist', 'admin', 'founder']}><Suspended><ArtistProfileEditor /></Suspended></RequireRoles>} />
           <Route path="dashboard/settings" element={<RequireRoles roles={['artist', 'admin', 'founder']}><RedirectWithSearch to="/dashboard/artist-profile" /></RequireRoles>} />

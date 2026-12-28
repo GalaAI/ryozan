@@ -89,7 +89,27 @@ function gdtDevPlugin(): Plugin {
   }
 }
 
+/**
+ * `vite build --mode native`: the pages the iPhone app carries inside it.
+ * Same index.html, but it starts at src/native/main.tsx, which picks the studio
+ * first, and it drops what only a website needs.
+ */
+function nativeEntryPlugin(): Plugin {
+  return {
+    name: 'ryozan-native-entry',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) => html
+        .replace('/src/main.tsx', '/src/native/main.tsx')
+        .replace(/\s*<link rel="manifest"[^>]*>/, '')
+        .replace(/<main data-static-public-fallback[\s\S]*?<\/main>/, '')
+        .replace('<html lang="en">', '<html lang="en" data-ryozan-app-route>'),
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
+  const native = mode === 'native'
   const fileEnv = loadEnv(mode, __dirname, '')
   const apiTarget = resolveApiTarget(mode, fileEnv)
 
@@ -118,11 +138,13 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       gdtDevPlugin(),
+      ...(native ? [nativeEntryPlugin()] : []),
     ],
     define: {
       __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? 'dev'),
     },
     build: {
+      outDir: native ? 'dist-native' : 'dist',
       rollupOptions: {
         input: {
           main: path.resolve(__dirname, 'index.html'),

@@ -675,10 +675,13 @@ async def security_headers_middleware(request: Request, call_next):
     return response
 
 
+# The iPhone app's own pages load from this origin (docs/IPHONE_APP.md). No website can claim it.
+IPHONE_APP_ORIGIN = "capacitor://localhost"
+
 # CORS — allow frontends to call this API
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
+    allow_origins=[*settings.CORS_ORIGINS, IPHONE_APP_ORIGIN],
     allow_origin_regex=settings.CORS_ORIGIN_REGEX or None,
     allow_credentials=True,
     allow_methods=["*"],
@@ -707,6 +710,25 @@ app.include_router(_mcp_oauth_router)
 @limiter.exempt
 async def shop_pack_file(path: str, request: Request):
     return await serve_pack_file(path, request, settings)
+
+
+@app.get("/.well-known/apple-app-site-association", include_in_schema=False)
+@limiter.exempt
+async def apple_app_site_association(request: Request):
+    """Lets this studio's invite links open the iPhone app, and lets iOS offer saved passwords in it."""
+    app_id = settings.APPLE_APP_ID.strip()
+    if not app_id:
+        raise HTTPException(status_code=404, detail="Not found")
+    return JSONResponse(
+        {
+            "applinks": {
+                "details": [
+                    {"appIDs": [app_id], "components": [{"/": "/join*"}, {"/": "/open*"}, {"/": "/dashboard*"}]}
+                ]
+            },
+            "webcredentials": {"apps": [app_id]},
+        }
+    )
 
 
 # Serve uploaded files (gallery images, etc.)

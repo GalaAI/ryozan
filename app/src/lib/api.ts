@@ -7,8 +7,11 @@
  * - Vite proxy handles /api -> 127.0.0.1:18810 in dev (VITE_API_TARGET overrides)
  */
 
-export const API_BASE = (import.meta.env.VITE_API_URL ?? '') + '/api/v1'
-export const HEALTH_URL = (import.meta.env.VITE_API_URL ?? '') + '/health'   // root-level, not /api/v1/health
+// The iPhone app sets the studio's origin on window first (lib/app-origin.ts). Read here
+// without an import: api.test.mjs loads this file on its own.
+const SERVER = globalThis.window?.__RYOZAN_SERVER_ORIGIN__ || (import.meta.env.VITE_API_URL ?? '')
+export const API_BASE = SERVER + '/api/v1'
+export const HEALTH_URL = SERVER + '/health'   // root-level, not /api/v1/health
 export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
 const STORAGE_KEY = 'ryozan_token'
 const DEFAULT_REQUEST_TIMEOUT_MS = 20000
@@ -346,6 +349,15 @@ export interface ArtistAccountStatus {
   last_login_method: 'password' | 'google' | 'invite' | null
 }
 
+export interface AccountDeletionTerms {
+  can_delete: boolean
+  blocked_reason: string | null
+  needs_password: boolean
+  kept_records: string[]
+}
+
+export type ReportSubject = 'message' | 'person' | 'photo' | 'ai_answer' | 'other'
+
 export const users = {
   artistAccountStatus: () => request<ArtistAccountStatus[]>('/users/artist-account-status'),
   list: (params?: { role?: string; skip?: number; limit?: number }) => {
@@ -364,6 +376,14 @@ export const users = {
   myClients: () => request<User[]>('/users/my-clients'),
 
   membership: () => request<UserMembership>('/users/me/membership'),
+
+  /** What deleting my own account would do, before I confirm. */
+  deletionTerms: () => request<AccountDeletionTerms>('/users/me/deletion'),
+  deleteAccount: (password?: string) =>
+    request<void>('/users/me/deletion', { method: 'POST', body: JSON.stringify({ confirm: true, password: password || null }) }),
+  /** Tell the studio's owners about a message, person, photo or AI answer. */
+  report: (data: { subject: ReportSubject; details: string }) =>
+    request<{ status: string }>('/users/me/report', { method: 'POST', body: JSON.stringify(data) }),
 
   updateProfile: (data: Partial<Pick<User, 'name' | 'avatar_url' | 'marketing_opt_in' | 'reasons' | 'gala_personality' | 'nexus_profile'>>) =>
     request<User>('/users/me', {

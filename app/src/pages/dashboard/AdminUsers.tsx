@@ -12,6 +12,7 @@ import { users as usersApi, auth as authApi, type User, type ArtistAccountStatus
 import { useAuthStore } from '../../stores/auth'
 import { CustomSelect } from '../../components/CustomSelect'
 import { useToast } from '../../components/Toast'
+import { publicOrigin } from '../../lib/app-origin'
 
 const ROLES = ['collector', 'assistant', 'artist', 'admin', 'founder'] as const
 const PAGE_SIZE = 20
@@ -322,7 +323,7 @@ export default function AdminUsers() {
                       placeholder="e.g. cailee"
                     />
                     <span style={{ fontSize: '0.72rem', color: 'var(--muted)', display: 'block', marginTop: '0.2rem' }}>
-                      {window.location.host}/artist/{inviteSlug || '...'}
+                      {new URL(publicOrigin()).host}/artist/{inviteSlug || '...'}
                     </span>
                   </label>
                 )}

@@ -191,6 +191,11 @@ jobs:
           RYOZAN_TEST_DATABASE_URL: ${{ env.DATABASE_SYNC_URL }}
         run: python -m unittest discover -s tests -p "booky_courier_pg_tests.py"
 
+      - name: Prove account deletion against a real Postgres
+        env:
+          RYOZAN_TEST_DATABASE_URL: ${{ env.DATABASE_SYNC_URL }}
+        run: python -m unittest discover -s tests -p "account_deletion_pg_tests.py"
+
       - name: Gala schedule integration
         env:
           RYOZAN_TEST_DATABASE_URL: ${{ env.DATABASE_SYNC_URL }}

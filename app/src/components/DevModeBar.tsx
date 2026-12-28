@@ -15,6 +15,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useAuthStore, type ViewAsMode } from '../stores/auth'
+import { HEALTH_URL } from '../lib/api'
 
 /* ── Types ──────────────────────────────────────────────────── */
 
@@ -76,7 +77,7 @@ interface TweakDraft {
 
 /* ── Constants ──────────────────────────────────────────────── */
 
-const API_BASE = (import.meta.env.VITE_API_URL ?? '') + '/health'
+const API_BASE = HEALTH_URL
 const API_DISPLAY = import.meta.env.VITE_API_URL
   ? `${import.meta.env.VITE_API_URL}/health`
   : 'Same-origin /health through app host'

@@ -19,6 +19,8 @@ import { useAuthStore } from '../stores/auth'
 import { getRememberedUser } from '../stores/auth'
 import { useToast } from '../components/Toast'
 import LoginGate from '../components/LoginGate'
+import SwitchStudio from '../native/SwitchStudio'
+import { isNativeApp } from '../lib/app-origin'
 import { API_BASE, auth as apiAuth, mcpOAuth, studio as apiStudio, type McpOAuthPreview } from '../lib/api'
 import '../styles/artist-portal.css'
 
@@ -114,7 +116,9 @@ export default function PortalPage() {
     void apiStudio.getSetupStatus().then((status) => { if (active && status.needs_setup && !status.has_accounts) navigate('/setup', { replace: true }) }).catch(() => undefined)
     return () => { active = false }
   }, [navigate])
-  useEffect(() => { let active = true; void apiAuth.options().then(value => { if (active) setSignInOptions(value) }).catch(() => undefined); return () => { active = false } }, [])
+  // Google refuses to sign people in inside an app's own browser, and Apple asks for its own
+  // sign-in beside Google's, so the iPhone app offers the studio account only.
+  useEffect(() => { let active = true; void apiAuth.options().then(value => { if (active) setSignInOptions(isNativeApp() ? { ...value, google: false } : value) }).catch(() => undefined); return () => { active = false } }, [])
 
   // The callback hands the session back in the URL fragment, which browsers
   // never transmit to a server. Consume it, then strip it from history so the
@@ -308,6 +312,8 @@ export default function PortalPage() {
   // extra fields or the mode tabs.
   if (mode === 'login' && !wantsRecovery) {
     return (
+      <>
+      {isNativeApp() ? <SwitchStudio /> : null}
       <LoginGate
         initialEmail={remembered?.email ?? prefillEmail}
         // Only offer sign-in paths this install can complete (GET /auth/options).
@@ -322,6 +328,7 @@ export default function PortalPage() {
           if (!mcpOAuthRequest) navigate(authReturnTo, { replace: true })
         }}
       />
+      </>
     )
   }
 

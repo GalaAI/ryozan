@@ -44,6 +44,7 @@ import BookingApprovalPanel from '../../components/courier/BookingApprovalPanel'
 import { requestedBookingSlots, formatRequestedSlot, isApprovableStatus, canApproveBooking } from '../../lib/format'
 import AgentEvolutionStudio from '../../components/AgentEvolutionStudio'
 import { BRAND } from '../../lib/brand'
+import { isNativeApp, publicOrigin } from '../../lib/app-origin'
 
 const ScrollsPanel = lazy(() => import('../../components/ScrollsPanel'))
 const ArtistScroll = lazy(() => import('../../components/ArtistScroll'))
@@ -1558,7 +1559,7 @@ function HubPage({ profile, state, onRetry, onOpenFlash, canUploadFlash, onOpenM
 
   const copyPageLink = () => {
     if (!profile) return
-    navigator.clipboard.writeText(`${window.location.origin}/artist/${profile.slug}`)
+    navigator.clipboard.writeText(`${publicOrigin()}/artist/${profile.slug}`)
       .then(() => setCopied(true))
       .catch(() => setCopied(false))
   }
@@ -4874,7 +4875,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
             ...(realRole === 'founder' ? [{ id: 'team', label: 'Team', value: 'Open', onSelect: () => { setAccountOpen(false); navigate(ROUTES.ADMIN_USERS) } }] : []),
             ...(realRole === 'founder' ? [{ id: 'studio-settings', label: 'Studio settings', value: 'Open', onSelect: showStudioSettings }] : []),
             ...(role === 'artist' ? [{ id: 'artist-tour', label: 'Replay portal walkthrough', value: 'Start', onSelect: () => { setAccountOpen(false); setActiveTab('hub'); setArtistTourVisible(true) } }] : []),
-            { id: 'main-site', label: 'Return to main site', onSelect: requestMainSiteExit },
+            { id: 'app-settings', label: 'App and privacy', value: 'Open', onSelect: () => { setAccountOpen(false); navigate(ROUTES.APP_SETTINGS) } },
+            ...(isNativeApp() ? [] : [{ id: 'main-site', label: 'Return to main site', onSelect: requestMainSiteExit }]),
             { id: 'sign-out', label: 'Sign out', onSelect: signOut },
           ]}
           style={{ width: 238 }}

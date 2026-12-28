@@ -34,6 +34,7 @@ import { useKioskIdleReset } from '../hooks/useKioskIdleReset'
 import { useStudioSettings } from '../hooks/useStudioSettings'
 import FormFieldRenderer from '../components/FormFieldRenderer'
 import SignaturePad from '../components/SignaturePad'
+import { publicOrigin } from '../lib/app-origin'
 import '../styles/dashboard.css'
 
 type Stage = 0 | 1 | 2 | 3 | 4
@@ -685,7 +686,7 @@ function CheckinFlow({ token: linkToken, routeArtist, onDirtyChange, onStartOver
                       still clears this screen. */}
                   {profileQr ? (
                     <div style={{ display: 'grid', gap: ds.space.s3, justifyItems: 'start' }}>
-                      <QRCodeSVG value={profileHandoffUrl(window.location.origin, details)} size={200} level="M"
+                      <QRCodeSVG value={profileHandoffUrl(publicOrigin(), details)} size={200} level="M"
                         marginSize={2} bgColor={ds.color.text} fgColor={ds.color.bg}
                         aria-label="QR code to make your profile on your phone" />
                       <SectionLabel>Scan with your phone camera to finish your profile there.</SectionLabel>

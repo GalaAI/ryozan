@@ -38,6 +38,7 @@ export const ROUTES = {
   ADMIN_USERS: '/dashboard/admin/users',
   MODS: '/dashboard/mods',
   WALLET: '/dashboard/wallet',
+  APP_SETTINGS: '/dashboard/app-settings',
 
   // Collector pages
   BOOK: '/dashboard/book',

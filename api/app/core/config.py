@@ -469,6 +469,10 @@ class Settings(BaseSettings):
     def push_configured(self) -> bool:
         return bool(self.VAPID_PUBLIC_KEY and self.VAPID_PRIVATE_KEY and self.vapid_subject)
 
+    @property
+    def apns_configured(self) -> bool:
+        return bool(self.APNS_KEY_ID and self.APNS_TEAM_ID and self.APNS_PRIVATE_KEY and self.APNS_TOPIC)
+
     @field_validator("BOOKING_CLOSED_WEEKDAYS", "BOOKING_REQUEST_ONLY_WEEKDAYS")
     @classmethod
     def normalize_weekdays(cls, value: str) -> str:
@@ -892,6 +896,15 @@ class Settings(BaseSettings):
     # Contact URI push services require ("mailto:..." or "https://...").
     # Blank falls back to mailto:SHOP_EMAIL; with neither, push stays off.
     VAPID_SUBJECT: str = ""
+
+    # iPhone app (docs/IPHONE_APP.md). Push stays off until all four APNS_* values are set.
+    APNS_KEY_ID: str = ""
+    APNS_TEAM_ID: str = ""
+    APNS_PRIVATE_KEY: str = ""  # contents of the .p8 key from Apple
+    APNS_TOPIC: str = ""  # the app's bundle id
+    APNS_USE_SANDBOX: bool = False  # only for a build run straight from Xcode
+    # "<team id>.<bundle id>": lets links to this studio open the app. Blank turns that off.
+    APPLE_APP_ID: str = ""
 
     # Plaid (bank account linking)
     PLAID_CLIENT_ID: str = ""

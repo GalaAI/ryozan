@@ -10,15 +10,17 @@ import uuid as uuid_mod
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.rate_limit import limiter
 from app.core.security import get_current_user, require_role
 from app.models.booking import Booking
+from app.models.notification import Notification
 from app.models.user import User
 from app.schemas.user import (
     UserAccountStatus,
@@ -28,6 +30,7 @@ from app.schemas.user import (
     UserResponse,
     UserRoleUpdate,
 )
+from app.services.account_deletion import KEPT_RECORDS, delete_account, deletion_blocker, needs_password
 from app.services.account_status import password_status
 from app.services.ai_routing import resolve_ai_lane
 from app.services.demo_account import refuse_if_demo_account
@@ -142,6 +145,88 @@ async def get_my_membership(
         connected_apps_unlocked=decision.connected_apps_unlocked,
         product_entitlements=decision.product_entitlements,
     )
+
+
+class AccountDeletionTerms(BaseModel):
+    can_delete: bool
+    blocked_reason: str | None
+    needs_password: bool
+    kept_records: list[str]
+
+
+class AccountDeletionRequest(BaseModel):
+    confirm: bool
+    password: str | None = Field(default=None, max_length=256)
+
+
+class ProblemReport(BaseModel):
+    subject: str = Field(pattern="^(message|person|photo|ai_answer|other)$")
+    details: str = Field(min_length=3, max_length=2000)
+
+
+REPORT_SUBJECTS = {
+    "message": "a message",
+    "person": "a person",
+    "photo": "a photo",
+    "ai_answer": "an AI answer",
+    "other": "something in the app",
+}
+
+
+@router.get("/me/deletion", response_model=AccountDeletionTerms)
+async def account_deletion_terms(
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: User = Depends(get_current_user),
+):
+    """What deleting this account would do, shown before the person confirms."""
+    blocked = await deletion_blocker(db, current_user)
+    return AccountDeletionTerms(
+        can_delete=blocked is None,
+        blocked_reason=blocked,
+        needs_password=needs_password(current_user),
+        kept_records=list(KEPT_RECORDS),
+    )
+
+
+@router.post("/me/deletion", status_code=204)
+@limiter.limit("5/minute")
+async def delete_my_account(
+    request: Request,
+    body: AccountDeletionRequest,
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: User = Depends(get_current_user),
+):
+    """Delete the signed-in person's own account, at once and for good."""
+    if not body.confirm:
+        raise HTTPException(status_code=400, detail="Confirm that you want to delete your account.")
+    await delete_account(db, current_user, body.password)
+    await db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/me/report", status_code=201)
+@limiter.limit("5/minute")
+async def report_problem(
+    request: Request,
+    body: ProblemReport,
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: User = Depends(get_current_user),
+):
+    """Tell the studio's owners and admins about a message, person, photo or AI answer."""
+    staff = (await db.execute(select(User.id).where(User.role.in_(("founder", "admin"))))).scalars().all()
+    if not staff:
+        raise HTTPException(status_code=503, detail="Nobody at this studio can receive reports yet.")
+    for staff_id in staff:
+        db.add(
+            Notification(
+                user_id=staff_id,
+                title=f"{current_user.name} reported {REPORT_SUBJECTS[body.subject]}"[:255],
+                body=body.details,
+                notification_type="report",
+            )
+        )
+    await db.commit()
+    return {"status": "sent"}
 
 
 @router.get("/{user_id}", response_model=UserResponse)

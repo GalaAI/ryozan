@@ -11,6 +11,8 @@ interface ImportMetaEnv {
   readonly VITE_GOOGLE_CLIENT_ID?: string
   /** This install's Jam workspace id. Unset: Jam metadata is not attached. */
   readonly VITE_JAM_WORKSPACE_ID?: string
+  /** iPhone app for one brand: its studio's https address. Unset: the app asks which studio. */
+  readonly VITE_NATIVE_STUDIO_URL?: string
 }
 
 interface ImportMeta {

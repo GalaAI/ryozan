@@ -91,7 +91,7 @@ const DS_LEGACY_DEBT = [
 ]
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores(['dist', 'dist-native']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

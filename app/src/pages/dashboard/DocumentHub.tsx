@@ -23,6 +23,7 @@ import {
 } from '../../lib/api'
 import { useAuthStore } from '../../stores/auth'
 import { useToast } from '../../components/Toast'
+import { publicOrigin } from '../../lib/app-origin'
 // CustomSelect removed - send/upload now inline
 import {
   CATEGORY_ICONS,
@@ -535,7 +536,7 @@ export default function DocumentHub() {
                           className="action-btn"
                           title="Copy public link"
                           onClick={() => {
-                            navigator.clipboard.writeText(`${window.location.origin}/form/${d.send_token}`)
+                            navigator.clipboard.writeText(`${publicOrigin()}/form/${d.send_token}`)
                             setCopiedId(d.id)
                             setTimeout(() => setCopiedId(null), 2000)
                           }}
@@ -659,7 +660,7 @@ export default function DocumentHub() {
             <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
               <div style={{ background: '#fff', padding: '16px', borderRadius: '12px', display: 'inline-block' }}>
                 <QRCodeSVG
-                  value={`${window.location.origin}/form/${qrToken}`}
+                  value={`${publicOrigin()}/form/${qrToken}`}
                   size={200}
                   level="M"
                   includeMargin={false}
@@ -672,7 +673,7 @@ export default function DocumentHub() {
                 className="action-btn"
                 style={{ fontSize: '0.75rem' }}
                 onClick={() => {
-                  navigator.clipboard.writeText(`${window.location.origin}/form/${qrToken}`)
+                  navigator.clipboard.writeText(`${publicOrigin()}/form/${qrToken}`)
                   setCopiedId('qr-modal')
                   setTimeout(() => setCopiedId(null), 2000)
                 }}

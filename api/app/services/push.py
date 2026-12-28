@@ -1,5 +1,5 @@
 """
-Web Push notification service.
+Push notification service: browsers over Web Push, iPhones over APNs.
 
 Sends push notifications to all of a user's registered devices.
 Automatically cleans up stale subscriptions (410 Gone).
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.models.push_subscription import PushSubscription
+from app.services.apns import is_apns, send_apns
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -28,7 +29,7 @@ async def send_push_notification(
     url: str | None = None,
 ) -> int:
     """
-    Send a web push notification to all of a user's subscribed devices.
+    Send a push notification to all of a user's subscribed browsers and iPhones.
 
     Returns the number of successful deliveries.
     On 410 Gone, the stale subscription is deleted automatically.
@@ -40,6 +41,28 @@ async def send_push_notification(
     result = await db.execute(select(PushSubscription).where(PushSubscription.user_id == user_id))
     subscriptions = result.scalars().all()
 
+    if not subscriptions:
+        return 0
+
+    phones = [sub for sub in subscriptions if is_apns(sub.endpoint)]
+    browsers = [sub for sub in subscriptions if not is_apns(sub.endpoint)]
+
+    phones_sent, gone = await send_apns(settings, [sub.endpoint for sub in phones], title, body, url)
+    if gone:
+        gone_ids = [sub.id for sub in phones if sub.endpoint in gone]
+        await db.execute(delete(PushSubscription).where(PushSubscription.id.in_(gone_ids)))
+
+    return phones_sent + await _send_web_push(db, browsers, user_id, title, body, url)
+
+
+async def _send_web_push(
+    db: AsyncSession,
+    subscriptions: list[PushSubscription],
+    user_id: UUID,
+    title: str,
+    body: str,
+    url: str | None,
+) -> int:
     if not subscriptions:
         return 0
 
