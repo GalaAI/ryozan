@@ -78,10 +78,12 @@ final class AppUITests: XCTestCase {
     }
 
     private func openAppAndPrivacy() {
-        let account = button("Profile and settings")
+        // A button that opens a menu is a pop-up button to the phone.
+        let account = web.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "Profile and settings")).firstMatch
         if !account.waitForExistence(timeout: 20) { stop("No account button") }
         account.tap()
-        let row = button("App and privacy")
+        // The row sits in a menu, so it is a menu item to the phone.
+        let row = web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "App and privacy")).firstMatch
         if !row.waitForExistence(timeout: 10) { stop("No App and privacy row") }
         picture("5b-account-menu")
         row.tap()

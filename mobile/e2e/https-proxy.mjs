@@ -7,7 +7,8 @@ import https from 'node:https'
 const [cert, key] = process.argv.slice(2).map((file) => readFileSync(file))
 https.createServer({ cert, key }, (request, response) => {
   const upstream = http.request(
-    { host: '127.0.0.1', port: 18810, method: request.method, path: request.url, headers: request.headers },
+    // A fresh connection each time: the API drops idle ones, and a reused one then fails as a 502.
+    { agent: false, host: '127.0.0.1', port: 18810, method: request.method, path: request.url, headers: request.headers },
     (answer) => { response.writeHead(answer.statusCode, answer.headers); answer.pipe(response) },
   )
   upstream.on('error', () => response.writeHead(502).end())

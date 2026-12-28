@@ -94,12 +94,6 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/walk.xcresult" CODE_SIGNING_ALLOWED=NO \
             | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*App/App|Test Case|\*\* " || { tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
 
-      - name: Build for a real iPhone, unsigned
-        run: |
-          xcodebuild build -project mobile/ios/App/App.xcodeproj -scheme App -configuration Release \
-            -destination "generic/platform=iOS" -derivedDataPath "$RUNNER_TEMP/dd-device" \
-            CODE_SIGNING_ALLOWED=NO -quiet
-
       - name: Collect the pictures
         if: always()
         run: |
@@ -132,3 +126,28 @@ jobs:
           name: iphone-walkthrough
           path: ${{ runner.temp }}/out
           retention-days: 7
+
+  device:
+    name: Build for a real iPhone
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            mobile/package-lock.json
+
+      - run: npm ci --prefix app --ignore-scripts
+      - run: npm ci --prefix mobile --ignore-scripts
+      - run: npm run build --prefix mobile
+
+      - name: Build for a real iPhone, unsigned
+        run: |
+          xcodebuild build -project mobile/ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath "$RUNNER_TEMP/dd-device" \
+            CODE_SIGNING_ALLOWED=NO -quiet
