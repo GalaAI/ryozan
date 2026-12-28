@@ -25,11 +25,11 @@ final class AppUITests: XCTestCase {
         if !words("The studio has to keep").waitForExistence(timeout: 20) { stop("No deletion terms") }
         web.swipeUp()
         picture("8-delete")
-        let password = web.secureTextFields.firstMatch
-        password.tap()
-        password.typeText("moth-test-9")
+        fill(web.secureTextFields.firstMatch, "moth-test-9")
         hideKeyboard()
-        web.switches.allElementsBoundByIndex.last?.tap()
+        let sure = web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "I understand this")).firstMatch
+        if !sure.waitForExistence(timeout: 5) { stop("No confirmation box") }
+        sure.tap()
         tap("Delete for good")
         if !button("Change studio").waitForExistence(timeout: 20) { stop("Deleting should sign the person out") }
         picture("9-after-delete")
@@ -39,7 +39,7 @@ final class AppUITests: XCTestCase {
         chooseStudio()
         signIn("founder@example.com")
         picture("10-home-owner")
-        for (index, place) in ["Books", "Courier", "Hub"].enumerated() {
+        for (index, place) in ["Books", "Inbox", "Hub"].enumerated() {
             let tab = button(place)
             guard tab.waitForExistence(timeout: 5), tab.isHittable else { continue }
             tab.tap()
@@ -56,8 +56,7 @@ final class AppUITests: XCTestCase {
         let address = web.textFields.firstMatch
         if !address.waitForExistence(timeout: 60) { stop("The studio picker never appeared") }
         picture("1-find-your-studio")
-        address.tap()
-        address.typeText("moth\n")
+        fill(address, "moth\n")
         if !button("Continue").waitForExistence(timeout: 20) { stop("The studio was not found") }
         picture("2-is-this-your-studio")
         button("Continue").tap()
@@ -69,11 +68,8 @@ final class AppUITests: XCTestCase {
     private func signIn(_ email: String) {
         let field = web.textFields.firstMatch
         XCTAssert(field.waitForExistence(timeout: 20))
-        field.tap()
-        field.typeText(email)
-        let password = web.secureTextFields.firstMatch
-        password.tap()
-        password.typeText("moth-test-9\n")
+        fill(field, email)
+        fill(web.secureTextFields.firstMatch, "moth-test-9\n")
         sleep(3)
         picture("4-opening")
         let notNow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Not Now"]
@@ -91,6 +87,15 @@ final class AppUITests: XCTestCase {
         row.tap()
         if !words("This phone").waitForExistence(timeout: 15) { stop("App and privacy did not open") }
         sleep(1)
+    }
+
+    /// The page moves up to make room for the keyboard; type only once it has settled.
+    private func fill(_ field: XCUIElement, _ text: String) {
+        field.tap()
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 8)
+        sleep(1)
+        field.tap()
+        field.typeText(text)
     }
 
     private func tap(_ label: String) {

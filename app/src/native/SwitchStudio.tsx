@@ -18,7 +18,7 @@ export default function SwitchStudio() {
   if (signedIn || import.meta.env.VITE_NATIVE_STUDIO_URL) return null
   return (
     <div className="native-switch-studio">
-      <Button variant="ghost" size="sm" onClick={() => void leaveStudio()}>Change studio</Button>
+      <Button variant="outline" size="sm" onClick={() => void leaveStudio()}>Change studio</Button>
     </div>
   )
 }
