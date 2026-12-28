@@ -845,6 +845,10 @@ export default function DashboardLayout() {
   const portalConfigRequested = location.pathname === ROUTES.ARTIST_PROFILE
     && new URLSearchParams(location.search).get('portalConfig') === '1'
   const ownerAccountsRequested = location.pathname === ROUTES.ADMIN_USERS && user?.role === 'founder'
+  // App and privacy has no portal tab: on a phone it fills the screen, with its own way back.
+  if (isMobilePortalViewport && location.pathname === ROUTES.APP_SETTINGS) {
+    return <main className="app-settings-screen"><Outlet /></main>
+  }
   const redirectedPortalTab = isMobilePortalViewport && !portalConfigRequested && !ownerAccountsRequested
     ? mobilePortalTabForRoute(location.pathname, layoutRole)
     : null

@@ -70,7 +70,14 @@
   z-index: 2147482500;
 }
 
-/* App and privacy page, inside the portal. */
+/* App and privacy page, inside the portal. On a phone it is a screen of its own. */
+.app-settings-screen {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
 .app-settings {
   display: flex;
   flex-direction: column;
