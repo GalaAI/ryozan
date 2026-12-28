@@ -35,6 +35,13 @@
   26%, 48% { color: rgb(var(--ryozan-agent-rgb)); filter: drop-shadow(0 0 8px rgb(var(--ryozan-agent-rgb))); }
 }
 
+/* Booking request state light: the beam breathes, the edge stays steady
+   (after Phosphor ph-breathe, softer). */
+@keyframes ryozan-state-led-breathe {
+  0%, 100% { opacity: .6; }
+  50% { opacity: 1; }
+}
+
 @keyframes ryozan-card-rim-breathe {
   0%, 100% { opacity: .5; }
   45% { opacity: 1; }
@@ -66,6 +73,11 @@
   will-change: color, filter;
 }
 
+.ryozan-state-led__beam {
+  animation: ryozan-state-led-breathe 6s ease-in-out infinite;
+  will-change: opacity;
+}
+
 .ryozan-agent-card-rim--selected {
   animation: ryozan-card-rim-breathe 3.6s ease-in-out infinite;
   will-change: opacity;
@@ -89,7 +101,8 @@
   .ryozan-agent-chat-line,
   .ryozan-agent-chat-blink,
   .ryozan-agent-card-emblem--selected,
-  .ryozan-agent-card-rim--selected {
+  .ryozan-agent-card-rim--selected,
+  .ryozan-state-led__beam {
     animation: none;
   }
 

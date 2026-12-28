@@ -12,7 +12,6 @@
  */
 
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
-import { Chip } from '@ryozan/ui'
 import '../styles/scroll-tiles.css'
 import {
   listScrollCategories,
@@ -37,8 +36,10 @@ import {
   type DocumentInstance,
   waiver as waiverApi,
   artistSignature,
+  type WaiverListItem,
 } from '../lib/api'
 import { artists as artistsApi, bookings as bookingsApi, calendar as calendarApi, API_BASE } from '../lib/api'
+import { Button, Chip, ChipGroup, IconButton, MetaList, ReceiptBlock, SectionLabel, TextField } from '@ryozan/ui'
 import { ArchiveTab } from '../pages/dashboard/VaultPage'
 import SignaturePad from './SignaturePad'
 import { useAuthStore } from '../stores/auth'
@@ -446,6 +447,13 @@ function WaiverSignModal({ d, onClose, onDone }: {
     return () => { if (hotbar) hotbar.style.display = '' }
   }, [])
 
+  // Escape closes the docket, like a tap on the scrim.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   // Load saved signature
   useEffect(() => {
     if (!alreadySigned) {
@@ -497,146 +505,114 @@ function WaiverSignModal({ d, onClose, onDone }: {
     }
   }
 
-  return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.88)', backdropFilter: 'blur(6px)' }} onClick={onClose}>
-      <div style={{ width: 440, maxHeight: '85vh', overflowY: 'auto', background: 'var(--bg-surface)', border: '1px solid var(--panel-border)', borderRadius: 12, padding: 0 }} onClick={e => e.stopPropagation()}>
+  const conditionLabel = (data.client_condition_notes || 'good').replace('_', ' ')
+  const session = [
+    data.tattoo_description && { label: 'Piece', value: data.tattoo_description },
+    data.placement && { label: 'Placement', value: data.placement },
+    data.artist_name && { label: 'Artist', value: data.artist_name },
+    data.session_date && { label: 'Session', value: formatDate(data.session_date) },
+  ].filter(Boolean) as Array<{ label: string; value: string }>
+  const contact = [
+    data.full_name && { label: 'Name', value: data.full_name },
+    (data.email || d.recipient_email) && { label: 'Email', value: data.email || d.recipient_email },
+    data.phone && { label: 'Phone', value: data.phone },
+    data.emergency_contact && { label: 'Emergency', value: `${data.emergency_contact} ${data.emergency_phone || ''}`.trim() },
+    data.emergency_contact_address && { label: 'Emergency address', value: data.emergency_contact_address },
+  ].filter(Boolean) as Array<{ label: string; value: string }>
+  const drawing = !savedSigUrl || artistSig.startsWith('data:')
+  // The pad draws on a canvas, which cannot read CSS variables, so take the cream token's value.
+  const inkColor = getComputedStyle(document.documentElement).getPropertyValue('--cream').trim() || undefined
 
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.85rem 1.2rem', borderBottom: '1px solid var(--panel-border)' }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, color: 'var(--text)' }}>
-              {data.full_name || d.recipient_name || 'Client'}
-            </h3>
-            {data.reference_code && (
-              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>{data.reference_code}</span>
-            )}
+  return (
+    <div className="waiver-sign" onClick={onClose}>
+      <div className="waiver-sign-docket" role="dialog" aria-modal="true" aria-label={`Sign off ${data.full_name || d.recipient_name || 'client'}'s waiver`} onClick={e => e.stopPropagation()}>
+        <header className="waiver-sign-head">
+          <div className="waiver-sign-title">
+            <SectionLabel className="waiver-sign-eyebrow">◈ Waiver sign-off</SectionLabel>
+            <h3>{data.full_name || d.recipient_name || 'Client'}</h3>
+            {data.reference_code && <span className="waiver-sign-ref">{data.reference_code}</span>}
           </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '1.2rem', cursor: 'pointer', padding: '0.25rem' }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-        </div>
+          <IconButton label="Close" onClick={onClose}>✕</IconButton>
+        </header>
 
         {success ? (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.6rem', padding: '2.5rem 1.5rem' }}>
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#6dbf7e" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10" opacity="0.3"/><polyline points="9 12 11.5 14.5 16 9.5"/>
-            </svg>
-            <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#6dbf7e' }}>Signed &amp; Archived</span>
-            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>PDF opened in new tab</span>
+          <div className="waiver-sign-stamp">
+            <ReceiptBlock
+              eyebrow="Signed and filed"
+              headline={data.full_name || d.recipient_name || 'Client'}
+              accent="var(--sig-ok)"
+              rows={[
+                { label: 'Condition', value: condition },
+                { label: 'Signed', value: dateTimeStr },
+              ]}
+              note="The one-page record opened in a new tab."
+            />
           </div>
         ) : (
-          <div style={{ padding: '1rem 1.2rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-            {/* Contact Info */}
-            <div>
-              <p style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', margin: '0 0 0.4rem' }}>Contact</p>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.3rem 1rem' }}>
-                {data.full_name && <Field label="Name" value={data.full_name} />}
-                {(data.email || d.recipient_email) && <Field label="Email" value={data.email || d.recipient_email} />}
-                {data.phone && <Field label="Phone" value={data.phone} />}
-                {data.emergency_contact && <Field label="Emergency" value={`${data.emergency_contact} ${data.emergency_phone || ''}`} />}
-                {data.emergency_contact_address && <Field label="Emergency Address" value={data.emergency_contact_address} />}
-              </div>
-            </div>
-
-            {/* Tattoo Details */}
-            <div>
-              <p style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', margin: '0 0 0.4rem' }}>Tattoo</p>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.3rem 1rem' }}>
-                {data.tattoo_description && <Field label="Description" value={data.tattoo_description} />}
-                {data.placement && <Field label="Placement" value={data.placement} />}
-                {data.artist_name && <Field label="Artist" value={data.artist_name} />}
-              </div>
-            </div>
-
-            <div style={{ height: 1, background: 'var(--panel-border)' }} />
+          <div className="waiver-sign-body">
+            {session.length > 0 && (
+              <section className="waiver-sign-block">
+                <SectionLabel>Today’s session</SectionLabel>
+                <MetaList rows={session} />
+              </section>
+            )}
+            {contact.length > 0 && (
+              <details className="waiver-sign-block waiver-sign-more">
+                <summary><SectionLabel>Contact</SectionLabel></summary>
+                <MetaList rows={contact} />
+              </details>
+            )}
 
             {alreadySigned ? (
-              /* Read-only view for already signed waivers */
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                <p style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#6dbf7e', margin: 0 }}>Signed Off</p>
-                <Field label="Artist" value={data.countersigned_by} />
-                <Field label="Condition" value={(data.client_condition_notes || 'Good').replace('_', ' ')} />
-                {data.countersigned_at && <Field label="Date" value={formatDate(data.countersigned_at)} />}
+              <section className="waiver-sign-block">
+                <ReceiptBlock
+                  eyebrow="Signed off"
+                  accent="var(--sig-ok)"
+                  rows={[
+                    { label: 'Artist', value: data.countersigned_by },
+                    { label: 'Condition', value: conditionLabel },
+                    ...(data.countersigned_at ? [{ label: 'Date', value: formatDate(data.countersigned_at) }] : []),
+                  ]}
+                />
                 {data.artist_countersignature && data.artist_countersignature.startsWith('http') && (
-                  <img src={data.artist_countersignature} alt="Artist signature" style={{ maxWidth: 200, height: 50, objectFit: 'contain', borderRadius: 4, border: '1px solid var(--panel-border)', background: '#fff', display: 'block', fontSize: 0, color: 'transparent' }} />
+                  <div className="waiver-sign-paper"><img src={data.artist_countersignature} alt="Artist signature" /></div>
                 )}
-                <button
-                  type="button"
-                  onClick={handlePrint}
-                  disabled={printing}
-                  className="scroll-waiver-print"
-                >
-                  {printing ? 'Preparing PDF...' : 'Print waiver packet'}
-                </button>
+                <Button variant="outline" fullWidth onClick={handlePrint} disabled={printing}>
+                  {printing ? 'Preparing PDF' : 'Print waiver packet'}
+                </Button>
                 <span className="scroll-waiver-print-note">Includes completed fields, photo ID, and captured signatures.</span>
-              </div>
+              </section>
             ) : (
-              /* Sign-off form */
               <>
-                {/* Quoted Price (editable) */}
-                <div>
-                  <label style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'block', marginBottom: '0.3rem' }}>Quoted Price</label>
-                  <input
-                    value={priceValue}
-                    onChange={e => setPriceValue(e.target.value)}
-                    placeholder="Enter price"
-                    style={{ width: '100%', padding: '0.4rem 0.6rem', background: 'var(--panel)', border: '1px solid var(--panel-border)', borderRadius: 6, color: 'var(--text)', fontSize: '0.85rem', fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }}
-                  />
-                </div>
+                <section className="waiver-sign-block">
+                  <TextField label="Agreed price" value={priceValue} onChange={e => setPriceValue(e.target.value)} placeholder="$250" inputMode="decimal" />
+                  <ChipGroup label="Client condition">
+                    {['Good', 'Bad', 'Other'].map(c => (
+                      <Chip key={c} selected={condition === c} accent="var(--accent-coral)" onClick={() => setCondition(c)}>{c}</Chip>
+                    ))}
+                  </ChipGroup>
+                  <MetaList rows={[{ label: 'Dated', value: dateTimeStr }]} />
+                </section>
 
-                {/* Condition */}
-                <div>
-                  <label style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'block', marginBottom: '0.3rem' }}>Client Condition</label>
-                  <select
-                    value={condition}
-                    onChange={e => setCondition(e.target.value)}
-                    style={{ width: '100%', padding: '0.4rem 0.6rem', background: 'var(--panel)', border: '1px solid var(--panel-border)', borderRadius: 6, color: 'var(--text)', fontSize: '0.82rem', fontFamily: 'inherit', appearance: 'auto' as const }}
-                  >
-                    <option value="Good">Good</option>
-                    <option value="Bad">Bad</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-
-                {/* Date/Time */}
-                <Field label="Date / Time" value={dateTimeStr} />
-
-                {/* Signature */}
-                <div>
-                  <label style={{ fontSize: '0.62rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'block', marginBottom: '0.3rem' }}>Your Signature</label>
-                  {savedSigUrl && !artistSig.startsWith('data:') ? (
-                    <div>
-                      <img src={savedSigUrl} alt="Saved signature" style={{ width: '100%', height: 60, objectFit: 'contain', borderRadius: 4, border: '1px solid var(--panel-border)', background: '#fff', display: 'block', fontSize: 0, color: 'transparent' }} />
-                      <button onClick={() => { setSavedSigUrl(null); setArtistSig('') }} style={{ fontSize: '0.62rem', color: 'var(--gold-vibrant)', background: 'none', border: 'none', cursor: 'pointer', padding: '0.2rem 0', marginTop: '0.2rem' }}>
-                        Draw new signature
-                      </button>
+                <section className="waiver-sign-block">
+                  <SectionLabel>Your signature</SectionLabel>
+                  {drawing ? (
+                    <div className="waiver-sign-pad">
+                      <SignaturePad onSign={setArtistSig} value={artistSig} width={396} height={96} strokeColor={inkColor} />
                     </div>
                   ) : (
-                    <SignaturePad onSign={setArtistSig} value={artistSig} width={396} height={80} strokeColor="#e8e0d4" />
+                    <>
+                      <div className="waiver-sign-paper"><img src={savedSigUrl ?? undefined} alt="Your saved signature" /></div>
+                      <Button variant="ghost" size="sm" onClick={() => { setSavedSigUrl(null); setArtistSig('') }}>Draw a new one</Button>
+                    </>
                   )}
-                </div>
+                </section>
 
-                {/* Error */}
-                {error && (
-                  <div style={{ padding: '0.4rem 0.6rem', background: 'rgba(220,50,50,0.08)', border: '1px solid rgba(220,50,50,0.25)', borderRadius: 6, fontSize: '0.72rem', color: '#dc3232' }}>
-                    {error}
-                  </div>
-                )}
+                {error && <p className="waiver-sign-error" role="alert">{error}</p>}
 
-                {/* Submit */}
-                <button
-                  onClick={handleSubmit}
-                  disabled={!artistSig || submitting}
-                  style={{
-                    width: '100%', padding: '0.65rem', border: 'none', borderRadius: 8,
-                    background: artistSig ? 'var(--gold-vibrant)' : 'rgba(166,125,67,0.15)',
-                    color: artistSig ? '#0e0d0b' : 'var(--text-muted)',
-                    fontSize: '0.85rem', fontWeight: 700, cursor: artistSig ? 'pointer' : 'not-allowed',
-                    opacity: submitting ? 0.5 : 1,
-                  }}
-                >
-                  {submitting ? 'Signing...' : 'Sign & Archive'}
-                </button>
+                <Button variant="primary" size="lg" fullWidth className="waiver-sign-cta" style={{ background: 'var(--accent-coral)', color: 'var(--accent-ink)' }} onClick={handleSubmit} disabled={!artistSig || submitting}>
+                  {submitting ? 'Signing' : 'Sign and file'}
+                </Button>
               </>
             )}
           </div>
@@ -646,11 +622,206 @@ function WaiverSignModal({ d, onClose, onDone }: {
   )
 }
 
-function Field({ label, value }: { label: string; value: string }) {
+/**
+ * Sign all mine: countersign every open waiver that names the signed-in staff member as the
+ * artist, with one signature. The queue comes from the server, which only ever returns the
+ * caller's own clients (by id or slug), whatever their role.
+ */
+// At most MAX_BULK_COUNTERSIGN (50) in api/app/api/v1/endpoints/waiver.py. Batches of 10 keep each request
+// well inside the app's request limit, and each batch is saved on its own, so a dropped connection loses one batch at most.
+const BULK_BATCH = 10
+
+function SignAllMine({ onSigned }: { onSigned: () => void }) {
+  const toast = useToast()
+  const [queue, setQueue] = useState<WaiverListItem[]>([])
+  const [open, setOpen] = useState(false)
+  const [signature, setSignature] = useState('')
+  const [savedSignature, setSavedSignature] = useState<string | null>(null)
+  const [working, setWorking] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [total, setTotal] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  // The artist states the client condition for this batch; nothing is assumed for them.
+  const [condition, setCondition] = useState('')
+  // Which of the waiting waivers this batch signs; all of them unless the artist unticks some.
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [done, setDone] = useState<number | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const res = await waiverApi.countersignQueue()
+      setQueue(res.waivers)
+    } catch {
+      setQueue([])
+    }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+
+  const start = async () => {
+    setOpen(true)
+    setError(null)
+    setDone(null)
+    setPicked(new Set(queue.map((w) => w.id)))
+    try {
+      const res = await artistSignature.get()
+      if (res.signature_url) {
+        setSavedSignature(res.signature_url)
+        setSignature(res.signature_url)
+      }
+    } catch { /* draw one instead */ }
+  }
+
+  const signAll = async () => {
+    if (!signature || !condition || working || picked.size === 0) return
+    setWorking(true)
+    setProgress(0)
+    setError(null)
+    let signed = 0
+    try {
+      if (signature.startsWith('data:')) artistSignature.save(signature).catch(() => {})
+      // Send the queue in small batches; each one is committed on the server before it answers.
+      const ids = queue.filter((w) => picked.has(w.id)).map((w) => w.id)
+      setTotal(ids.length)
+      for (let start = 0; start < ids.length; start += BULK_BATCH) {
+        const res = await waiverApi.countersignAll({
+          signature_data: signature,
+          waiver_ids: ids.slice(start, start + BULK_BATCH),
+          client_condition_notes: condition,
+        })
+        signed += res.signed.length
+        setProgress(Math.min(start + BULK_BATCH, ids.length))
+      }
+      toast.success(`Signed ${signed} waiver${signed === 1 ? '' : 's'}`)
+      setDone(signed)
+      await load()
+      onSigned()
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Signing failed'
+      // Earlier batches are saved; reload so the button shows only what is still waiting.
+      setError(signed > 0 ? `Signed ${signed}. The rest stopped: ${message}` : message)
+      await load()
+      if (signed > 0) onSigned()
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  // Escape closes the docket, like a tap on the scrim, unless a batch is filing.
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !working) setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, working])
+
+  if (queue.length === 0 && !open) return null
+  const count = picked.size
+  const close = () => { if (!working) setOpen(false) }
+  const toggle = (id: string) => setPicked((prev) => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
+  const inkColor = getComputedStyle(document.documentElement).getPropertyValue('--cream').trim() || undefined
+  const usingSaved = !!savedSignature && signature === savedSignature
+  const ctaLabel = !condition
+    ? 'Pick a condition'
+    : !signature
+      ? 'Sign to file'
+      : `Sign and file ${count} waiver${count === 1 ? '' : 's'}`
   return (
-    <div>
-      <span style={{ color: 'var(--text-muted)', fontSize: '0.6rem', display: 'block' }}>{label}</span>
-      <span style={{ color: 'var(--text)', fontSize: '0.78rem' }}>{value}</span>
+    <div className="scroll-sign-all" aria-live="polite">
+      {queue.length > 0 && (
+        <Button size="sm" variant="primary" fullWidth className="waiver-sign-cta" style={{ background: 'var(--accent-coral)', color: 'var(--accent-ink)' }} onClick={() => void start()}>
+          {`Sign all mine (${queue.length})`}
+        </Button>
+      )}
+      {open && (
+        <div className="waiver-sign" onClick={close}>
+          <div className="waiver-sign-docket" role="dialog" aria-modal="true" aria-label="Sign all your waiting waivers" onClick={(e) => e.stopPropagation()}>
+            <header className="waiver-sign-head">
+              <div className="waiver-sign-title">
+                <SectionLabel className="waiver-sign-eyebrow">◈ Sign all mine</SectionLabel>
+                <h3>{done !== null ? 'All filed' : `${count} waiver${count === 1 ? '' : 's'} waiting`}</h3>
+                {done === null && <span className="waiver-sign-ref">One signature, one condition, all at once</span>}
+              </div>
+              <IconButton label="Close" onClick={close} disabled={working}>✕</IconButton>
+            </header>
+
+            {done !== null ? (
+              <div className="waiver-sign-stamp">
+                <ReceiptBlock
+                  eyebrow="Signed and filed"
+                  headline={`${done} waiver${done === 1 ? '' : 's'}`}
+                  accent="var(--sig-ok)"
+                  rows={[{ label: 'Condition', value: condition }]}
+                  note="Each one-page record is saved to its client."
+                />
+              </div>
+            ) : working ? (
+              <div className="waiver-sign-body">
+                <section className="waiver-sign-block">
+                  <SectionLabel>Filing</SectionLabel>
+                  <div className="waiver-sign-bar" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={progress}>
+                    <i style={{ width: `${total ? (progress / total) * 100 : 0}%` }} />
+                  </div>
+                  <p className="scroll-waiver-print-note">{`${progress} of ${total} filed`}</p>
+                </section>
+              </div>
+            ) : (
+              <div className="waiver-sign-body">
+                <section className="waiver-sign-block">
+                  <SectionLabel>Your clients</SectionLabel>
+                  <div className="waiver-sign-list">
+                    {queue.map((w) => (
+                      <label key={w.id} className="waiver-sign-pick">
+                        <input type="checkbox" checked={picked.has(w.id)} onChange={() => toggle(w.id)} />
+                        <span>
+                          <strong>{w.guest_name || 'Client'}</strong>
+                          <small>{w.signed_at ? `Checked in ${formatDate(w.signed_at)}` : (w.reference_code || 'Waiting')}</small>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </section>
+                <section className="waiver-sign-block">
+                  <ChipGroup label="Client condition for this batch">
+                    {['Good', 'Bad', 'Other'].map((c) => (
+                      <Chip key={c} selected={condition === c} accent="var(--accent-coral)" onClick={() => setCondition(c)}>{c}</Chip>
+                    ))}
+                  </ChipGroup>
+                </section>
+                <section className="waiver-sign-block">
+                  <SectionLabel>Your signature</SectionLabel>
+                  {usingSaved ? (
+                    <>
+                      <div className="waiver-sign-paper"><img src={savedSignature ?? undefined} alt="Your saved signature" /></div>
+                      <Button variant="ghost" size="sm" onClick={() => setSignature('')}>Draw a new one</Button>
+                    </>
+                  ) : (
+                    <div className="waiver-sign-pad">
+                      <SignaturePad onSign={setSignature} value={signature} width={396} height={96} strokeColor={inkColor} />
+                    </div>
+                  )}
+                </section>
+                {error && <p className="waiver-sign-error" role="alert">{error}</p>}
+                <Button
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  className="waiver-sign-cta"
+                  style={{ background: 'var(--accent-coral)', color: 'var(--accent-ink)' }}
+                  disabled={!signature || !condition || count === 0}
+                  onClick={() => void signAll()}
+                >
+                  {ctaLabel}
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -818,6 +989,8 @@ function WaiversSection() {
           Send Waiver
         </button>
       </div>
+
+      <SignAllMine onSigned={() => void fetchDocs()} />
 
       {/* Inline send form */}
       {sendOpen && (() => {
@@ -1929,14 +2102,14 @@ function AddScrollTabWizard({
 
 // ── Main ScrollsPanel ─────────────────────────────────────────────
 
-export default function ScrollsPanel() {
+export default function ScrollsPanel({ initialCategory = 'artist' }: { initialCategory?: string } = {}) {
   const { user } = useAuthStore()
   const isFounderOrAdmin = user?.role === 'founder' || user?.role === 'admin'
   const [categories, setCategories] = useState<ScrollCategory[]>(BUILTIN_CATEGORIES)
   const [, setCatsLoading] = useState(true)
   const [activeSlug, setActiveSlug] = useState<string>(() => {
     const requested = new URLSearchParams(window.location.search).get('category')
-    return requested || 'artist'
+    return requested || initialCategory
   })
   const [showWizard, setShowWizard] = useState(false)
 
@@ -2213,7 +2386,8 @@ export default function ScrollsPanel() {
 
   // The immutable submission archive is visible only to founders. The API applies
   // the same role gate, while this filter prevents the tab from flashing for staff.
-  const visibleCategories = categories.filter(c => c.slug !== OWNER_ARCHIVE_SLUG || user?.role === 'founder')
+  const visibleCategories = categories
+    .filter(c => c.slug !== OWNER_ARCHIVE_SLUG || user?.role === 'founder')
     .concat(isFounderOrAdmin ? [CLIENT_RECORDS_CATEGORY] : [])
   const activeCat = visibleCategories.find(c => c.slug === activeSlug)
   const isOwnerArchive = activeSlug === OWNER_ARCHIVE_SLUG

@@ -18,6 +18,7 @@ export interface SessionPassProps {
   titleAccent: React.ReactNode;
   rows: SessionPassRow[];
   status?: React.ReactNode;
+  statusTone?: React.ComponentProps<typeof StatusText>["tone"];
   ctaLabel?: React.ReactNode;
   onCta?: () => void;
   secondaryLabel?: React.ReactNode;
@@ -111,7 +112,7 @@ function DateRail({ date }: { date: NonNullable<SessionPassProps['date']> }) {
  * on mobile, date rail on desktop; identical field set either way.
  */
 export function SessionPass({
-  eyebrow, titleTop, titleAccent, rows, status, ctaLabel, onCta,
+  eyebrow, titleTop, titleAccent, rows, status, statusTone = "ok", ctaLabel, onCta,
   secondaryLabel, onSecondary, railVariant = 'stub', date, brand = 'RYOZAN', style,
 }: SessionPassProps) {
   const isStub = railVariant === 'stub';
@@ -131,7 +132,7 @@ export function SessionPass({
           <span style={{ fontFamily: font.btn, fontSize: 'var(--text-xs)', fontWeight: 700, letterSpacing: '0.22em', textTransform: 'uppercase', color: color.textSecondary }}>
             {eyebrow}
           </span>
-          {status ? <StatusText tone="ok">{status}</StatusText> : null}
+          {status ? <StatusText tone={statusTone}>{status}</StatusText> : null}
         </div>
         <span style={{ marginTop: 'var(--space-2)', fontFamily: font.display, fontWeight: 800, fontSize: 'var(--text-xl)', lineHeight: 1.04, textTransform: 'uppercase', color: color.text }}>
           {titleTop}

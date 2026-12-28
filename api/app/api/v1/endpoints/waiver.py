@@ -42,6 +42,9 @@ from app.models.notification import Notification
 from app.models.user import User, normalize_email
 from app.schemas.waiver import (
     CountersignRequest,
+    WaiverCountersignAllRequest,
+    WaiverCountersignAllResponse,
+    WaiverCountersignQueue,
     WaiverDetailResponse,
     WaiverListItem,
     WaiverListResponse,
@@ -66,6 +69,7 @@ from app.services.storage import (
     uploaded_id_reference,
 )
 from app.services.storage import upload_file as upload_to_drive
+from app.services.waiver_artist import assigned_artist_clause, waiver_assigned_to
 
 logger = logging.getLogger("ryozan.waiver")
 
@@ -157,7 +161,7 @@ def _artist_can_access_waiver(instance: DocumentInstance, current_user: User) ->
     if current_user.role != "artist":
         return False
     data = _parse_data_json(instance.data_json)
-    return data.get("artist_id") == str(current_user.id) or instance.artist_id_reviewed == current_user.id
+    return waiver_assigned_to(data, current_user) or instance.artist_id_reviewed == current_user.id
 
 
 def _require_waiver_access(instance: DocumentInstance, current_user: User) -> None:
@@ -472,10 +476,7 @@ async def list_waivers(
     base_q = select(DocumentInstance).where(DocumentInstance.category == "waiver")
     if current_user.role == "artist":
         base_q = base_q.where(
-            or_(
-                DocumentInstance.artist_id_reviewed == current_user.id,
-                DocumentInstance.data_json.contains(str(current_user.id)),
-            )
+            or_(DocumentInstance.artist_id_reviewed == current_user.id, assigned_artist_clause(current_user))
         )
 
     if status:
@@ -565,6 +566,94 @@ async def list_my_waivers(
         )
 
     return WaiverListResponse(waivers=waivers, total=total)
+
+
+# ─────────────────────────────────────────────────────────────────────
+# AUTHENTICATED: Countersign every open waiver that is the caller's own
+# ─────────────────────────────────────────────────────────────────────
+# Staff see and sign only waivers that name them as the artist (by id, or slug
+# for older link waivers). Role rank grants nothing here: a founder's queue is
+# the founder's own clients, the same rule as everyone else's.
+
+OPEN_FOR_COUNTERSIGN = (DocStatus.PENDING_REVIEW, DocStatus.SIGNED)
+MAX_BULK_COUNTERSIGN = 50
+
+
+async def _own_open_waivers(db: AsyncSession, current_user: User) -> list[DocumentInstance]:
+    rows = (
+        (
+            await db.execute(
+                select(DocumentInstance)
+                .where(
+                    DocumentInstance.category == "waiver",
+                    DocumentInstance.status.in_(OPEN_FOR_COUNTERSIGN),
+                    assigned_artist_clause(current_user),
+                )
+                .order_by(DocumentInstance.signed_at.asc().nulls_last())
+                .limit(500)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # The SQL clause is a prefilter; the exact assignment check decides.
+    return [row for row in rows if waiver_assigned_to(_parse_data_json(row.data_json), current_user)]
+
+
+@router.get("/countersign-queue", response_model=WaiverCountersignQueue)
+async def countersign_queue(
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: User = Depends(require_role("artist")),
+):
+    """Staff: the caller's own client waivers that are waiting for their countersignature."""
+    rows = await _own_open_waivers(db, current_user)
+    return WaiverCountersignQueue(
+        waivers=[
+            WaiverListItem(
+                id=row.id,
+                guest_name=row.guest_name,
+                guest_email=None,
+                artist_name=_parse_data_json(row.data_json).get("artist_name"),
+                reference_code=_parse_data_json(row.data_json).get("reference_code"),
+                status=row.status,
+                signed_at=row.signed_at,
+                created_at=row.created_at,
+            )
+            for row in rows
+        ],
+        total=len(rows),
+    )
+
+
+@router.post("/countersign-all", response_model=WaiverCountersignAllResponse)
+async def countersign_all_waivers(
+    body: WaiverCountersignAllRequest,
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: User = Depends(require_role("artist")),
+):
+    """Staff: countersign the caller's own open client waivers with one signature.
+
+    Signs every waiver in the caller's queue, or only `waiver_ids` when given. An id
+    that is not the caller's own open waiver is skipped and reported, never signed.
+    """
+    signature = authorize_countersignature(body.signature_data, current_user)
+    condition_notes = authorize_client_data(body.client_condition_notes, caller=current_user)
+    by_id = {row.id: row for row in await _own_open_waivers(db, current_user)}
+    wanted = list(dict.fromkeys(body.waiver_ids)) if body.waiver_ids is not None else list(by_id)
+    if len(wanted) > MAX_BULK_COUNTERSIGN:
+        raise HTTPException(status_code=422, detail=f"Sign at most {MAX_BULK_COUNTERSIGN} waivers at a time")
+    signed: list[str] = []
+    for waiver_id in wanted:
+        if waiver_id in by_id:
+            await _apply_countersign(
+                db, by_id[waiver_id], current_user, signature=signature, condition_notes=condition_notes
+            )
+            signed.append(str(waiver_id))
+    # Commit here, not after the response: a phone that gives up waiting must not undo what was signed.
+    await db.commit()
+    skipped = [str(waiver_id) for waiver_id in wanted if waiver_id not in by_id]
+    logger.info("Bulk countersign by %s: %d signed, %d skipped", current_user.id, len(signed), len(skipped))
+    return WaiverCountersignAllResponse(signed=signed, skipped=skipped, artist_name=current_user.name)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -714,6 +803,38 @@ async def countersign_waiver(
     condition_notes = authorize_client_data(body.client_condition_notes, caller=current_user)
     artist_notes = authorize_client_data(body.notes, caller=current_user)
 
+    now = await _apply_countersign(
+        db,
+        inst,
+        current_user,
+        signature=signature,
+        condition_notes=condition_notes,
+        artist_notes=artist_notes,
+        session_duration_minutes=body.session_duration_minutes,
+    )
+
+    data = _parse_data_json(inst.data_json)
+    return {
+        "status": "ok",
+        "waiver_id": str(inst.id),
+        "new_status": "approved",
+        "artist_name": current_user.name,
+        "artist_signed_at": now.isoformat(),
+        "reference_code": data.get("reference_code"),
+    }
+
+
+async def _apply_countersign(
+    db: AsyncSession,
+    inst: DocumentInstance,
+    current_user: User,
+    *,
+    signature: str,
+    condition_notes: str | None,
+    artist_notes: str | None = None,
+    session_duration_minutes: int | None = None,
+) -> datetime:
+    """Record the artist's countersignature on one waiver and tell the client. Returns the sign-off time."""
     now = datetime.now(UTC)
     inst.artist_signature = signature
     inst.artist_signed_at = now
@@ -723,8 +844,8 @@ async def countersign_waiver(
 
     # Store post-session data in data_json
     existing_data = json.loads(inst.data_json) if inst.data_json else {}
-    if body.session_duration_minutes is not None:
-        existing_data["session_duration_minutes"] = body.session_duration_minutes
+    if session_duration_minutes is not None:
+        existing_data["session_duration_minutes"] = session_duration_minutes
     if condition_notes:
         existing_data["client_condition_notes"] = condition_notes
     if artist_notes:
@@ -749,16 +870,7 @@ async def countersign_waiver(
         await check_and_complete_quest(db, inst.user_id, "waiver-signed")
 
     await db.flush()
-
-    data = _parse_data_json(inst.data_json)
-    return {
-        "status": "ok",
-        "waiver_id": str(inst.id),
-        "new_status": "approved",
-        "artist_name": current_user.name,
-        "artist_signed_at": now.isoformat(),
-        "reference_code": data.get("reference_code"),
-    }
+    return now
 
 
 # ─────────────────────────────────────────────────────────────────────

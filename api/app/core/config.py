@@ -129,6 +129,9 @@ class Settings(BaseSettings):
     # Must be empty in production. Ignored when APP_ENV == "production" as a guard.
     EMAIL_TEST_REDIRECT: str = ""
     ENABLE_API_DOCS: bool = False
+    # Club, Guild and Loot are hidden in the app (REWARDS_VISIBLE in app/src/lib/hidden-areas.ts).
+    # While they are, a finished quest is still recorded but nobody is told to claim a reward they cannot open.
+    REWARDS_VISIBLE: bool = False
     ENABLE_CONFIG_HEALTH: bool = False
     SECURITY_HEADERS_ENABLED: bool = True
     SECURITY_HSTS_ENABLED: bool = True

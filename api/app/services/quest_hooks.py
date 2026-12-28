@@ -14,6 +14,7 @@ from uuid import UUID
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.routes import ROUTES
 from app.models.notification import Notification
 from app.models.quest import Quest, UserQuest
@@ -68,14 +69,15 @@ async def check_and_complete_quest(
         uq.completed_at = now
 
     # Create achievement notification
-    notification = Notification(
-        user_id=user_id,
-        title=f"Quest Complete: {quest.title}",
-        body=f'You completed the "{quest.title}" quest! Claim your reward.',
-        notification_type="achievement",
-        action_url=ROUTES.QUESTS,
-    )
-    db.add(notification)
+    if get_settings().REWARDS_VISIBLE:
+        notification = Notification(
+            user_id=user_id,
+            title=f"Quest Complete: {quest.title}",
+            body=f'You completed the "{quest.title}" quest! Claim your reward.',
+            notification_type="achievement",
+            action_url=ROUTES.QUESTS,
+        )
+        db.add(notification)
 
     await db.flush()
     logger.info("Quest '%s' auto-completed for user %s", quest_slug, user_id)

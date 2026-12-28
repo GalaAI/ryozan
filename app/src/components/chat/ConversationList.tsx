@@ -8,6 +8,7 @@
 import { useState } from 'react'
 import { conversations as convsApi } from '../../lib/api'
 import type { Conversation, ConversationMessage } from '../../lib/api'
+import { mediaPreview } from '../../lib/courierMedia'
 
 interface MessageMeta {
   direction?: string
@@ -145,7 +146,7 @@ export default function ConversationList({
     const prefix = !isInboundEmail(conv.last_message) && viewerIds.includes(conv.last_message.sender_id) ? 'You: ' : ''
     const content = conv.last_message.message_type === 'booking_intake'
       ? (conv.booking_context?.description || extractLegacyBookingIntakeNote(conv.last_message.content))
-      : conv.last_message.content
+      : mediaPreview(conv.last_message.content)
     return prefix + (content.length > 60 ? content.slice(0, 60) + '...' : content)
   }
 

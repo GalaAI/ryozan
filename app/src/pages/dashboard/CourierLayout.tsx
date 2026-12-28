@@ -35,8 +35,8 @@ import {
   ApiError,
 } from '../../lib/api'
 import { useToast } from '../../components/Toast'
-import StatusBadge from '../../components/ui/StatusBadge'
-import { requestedBookingSlots, formatRequestedSlot, isApprovableStatus, canApproveBooking } from '../../lib/format'
+import { BookingRequestCard, StatusText, type BookingRequestVariant } from '@ryozan/ui'
+import { requestedBookingSlots, formatRequestedSlot, formatBookingReceived, isApprovableStatus, canApproveBooking } from '../../lib/format'
 import ConversationList from '../../components/chat/ConversationList'
 import ChatThread from '../../components/chat/ChatThread'
 import MessageInput from '../../components/chat/MessageInput'
@@ -246,6 +246,8 @@ export function CourierBookingInquiryCard({
   participantCount,
   loading,
   onOpenImage,
+  variant = 'thread',
+  slotsAsButtons = false,
   children,
 }: {
   booking: Booking | null
@@ -254,126 +256,55 @@ export function CourierBookingInquiryCard({
   participantCount: number | undefined
   loading: boolean
   onOpenImage: (url: string) => void
+  /** `booky` is the phone portal's Courier thread card. */
+  variant?: BookingRequestVariant
   /** Staff actions for this request, such as the approval card. */
   children?: ReactNode
+  /**
+   * True when `children` holds the approval card. Its time buttons are the
+   * requested options, so the card leaves the text list out instead of
+   * showing the same times twice.
+   */
+  slotsAsButtons?: boolean
 }) {
-  const clientName = booking?.resolved_name || booking?.client_name || booking?.guest_name || context.client_name || threadName
-  const email = booking?.resolved_email || booking?.guest_email || context.client_email
-  const phone = booking?.resolved_phone || booking?.guest_phone || context.client_phone
-  const referenceCode = booking?.reference_code || context.reference_code
-  const status = booking?.status || context.status
-  const bookingKind = booking?.booking_kind || context.booking_kind
-  const consultationMethod = booking?.consultation_method || context.consultation_method
-  const placement = booking?.placement || context.placement
-  const style = formatStyle(booking?.style_preference || context.style_preference)
+  const scheduledDate = formatDate(booking?.scheduled_date || context.scheduled_date)
+  const scheduledTime = formatTime(booking?.scheduled_time || context.scheduled_time)
   const requestedSlots = requestedBookingSlots({
     preferred_slots: booking?.preferred_slots ?? context.preferred_slots,
     preferred_date: booking?.preferred_date ?? context.preferred_date,
     preferred_time: booking?.preferred_time ?? context.preferred_time,
   })
-  const scheduledDate = formatDate(booking?.scheduled_date || context.scheduled_date)
-  const scheduledTime = formatTime(booking?.scheduled_time || context.scheduled_time)
-  const writtenRequest = booking?.description || context.description
   const referenceUrls = (booking?.reference_urls || context.reference_urls || []).filter(Boolean)
 
   return (
-    <div className="courier-booking-context courier-booking-context--huddle bkm-card expanded" data-courier-context-widget="thread-grounding">
-      <div className={`bkm-indicator status-${status}`} />
-
-      <div className="courier-booking-huddle-main">
-        <div className="bkm-card-top courier-booking-huddle-top">
-          <div className="courier-booking-huddle-title">
-            <span className="bkm-client">{clientName}</span>
-            {participantCount !== undefined && (
-              <span className="courier-booking-party-count">{participantCount} participant{participantCount !== 1 ? 's' : ''}</span>
-            )}
-          </div>
-          <StatusBadge status={status} />
-          {bookingKind === 'consultation' && (
-            <span className="bkm-meta-item">
-              Consultation{consultationMethod ? ` - ${consultationMethod.replace('_', ' ')}` : ''}
-            </span>
-          )}
-        </div>
-
-        <div className="bkm-card-meta courier-booking-huddle-meta">
-          {context.artist_name && <span className="bkm-meta-item">{Icons.user} {context.artist_name}</span>}
-          {style && <span className="bkm-meta-item">{Icons.palette} {style}</span>}
-          {placement && <span className="bkm-meta-item">{Icons.pin} {placement}</span>}
-          {requestedSlots.map((slot, index) => (
-            <span key={`${slot.date}-${slot.time}-${index}`} className="bkm-meta-item">
-              {Icons.calendar} Requested{requestedSlots.length > 1 ? ` option ${index + 1}` : ''}: {formatRequestedSlot(slot.date, slot.time)}
-            </span>
-          ))}
-          {scheduledDate && <span className="bkm-meta-item">{Icons.calendar} Booked {scheduledDate}{scheduledTime ? ` at ${scheduledTime}` : ''}</span>}
-          {loading && <span className="bkm-meta-item courier-booking-loading">Loading full intake...</span>}
-        </div>
-
-        <div className="bkm-detail-header courier-booking-huddle-detail">
-          <div className="courier-booking-huddle-copy">
-            {writtenRequest && (
-              <div className="courier-booking-written-request">
-                <span>Written request</span>
-                <p>{writtenRequest}</p>
-              </div>
-            )}
-            <div className="bkm-chips">
-              {email && (
-                <a className="bkm-chip" href={`mailto:${email}`}>
-                  {Icons.mail} {email}
-                </a>
-              )}
-              {phone && (
-                <a className="bkm-chip" href={`tel:${phone}`}>
-                  {Icons.phone} {phone}
-                </a>
-              )}
-              {referenceCode && <span className="bkm-chip bkm-chip-mono">{Icons.hash} {referenceCode}</span>}
-              {booking?.size_estimate && <span className="bkm-chip">{Icons.ruler} {booking.size_estimate}</span>}
-              {booking?.budget && <span className="bkm-chip">{Icons.dollar} {booking.budget}</span>}
-              {booking?.timeline && <span className="bkm-chip">{Icons.clock} {booking.timeline}</span>}
-            </div>
-          </div>
-
-          {referenceUrls.length > 0 && (
-            <div className="bkm-ref-images courier-booking-reference-images">
-              {referenceUrls.map((url, i) => (
-                <button
-                  key={`${url}-${i}`}
-                  className="bkm-ref-thumb"
-                  type="button"
-                  aria-label={`Open reference ${i + 1} at full resolution`}
-                  onClick={() => onOpenImage(imageOriginal(url))}
-                >
-                  <img src={imageThumb(url)} alt={`Reference ${i + 1}`} />
-                  <span className="bkm-ref-thumb-zoom" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {(booking?.client_notes || booking?.artist_notes) && (
-          <div className="courier-booking-notes-grid">
-            {booking?.client_notes && (
-              <div className="courier-booking-note">
-                <span>Collector notes</span>
-                <p>{booking.client_notes}</p>
-              </div>
-            )}
-            {booking?.artist_notes && (
-              <div className="courier-booking-note">
-                <span>Staff notes</span>
-                <p>{booking.artist_notes}</p>
-              </div>
-            )}
-          </div>
-        )}
-        {children}
-      </div>
-    </div>
+    <BookingRequestCard
+      variant={variant}
+      clientName={booking?.resolved_name || booking?.client_name || booking?.guest_name || context.client_name || threadName}
+      status={booking?.status || context.status}
+      participantCount={participantCount}
+      isConsultation={(booking?.booking_kind || context.booking_kind) === 'consultation'}
+      consultationMethod={booking?.consultation_method || context.consultation_method}
+      artistName={context.artist_name}
+      style={formatStyle(booking?.style_preference || context.style_preference)}
+      placement={booking?.placement || context.placement}
+      requestedSlots={slotsAsButtons ? [] : requestedSlots.map((slot) => formatRequestedSlot(slot.date, slot.time))}
+      bookedLabel={scheduledDate ? `${scheduledDate}${scheduledTime ? ` at ${scheduledTime}` : ''}` : undefined}
+      loading={loading}
+      writtenRequest={booking?.description || context.description}
+      email={booking?.resolved_email || booking?.guest_email || context.client_email}
+      phone={booking?.resolved_phone || booking?.guest_phone || context.client_phone}
+      referenceCode={booking?.reference_code || context.reference_code}
+      sizeEstimate={booking?.size_estimate}
+      budget={booking?.budget}
+      timeline={booking?.timeline}
+      references={referenceUrls.map((url) => ({ thumbUrl: imageThumb(url), fullUrl: imageOriginal(url) }))}
+      collectorNotes={booking?.client_notes}
+      staffNotes={booking?.artist_notes}
+      onOpenImage={onOpenImage}
+    >
+      <StatusText tone="neutral" dot={false} style={{ whiteSpace: 'normal' }}>{formatBookingReceived(booking?.created_at)}</StatusText>
+      {children}
+    </BookingRequestCard>
   )
 }
 
@@ -809,8 +740,10 @@ export default function CourierLayout() {
       nonce: location.key,
     }
   }, [location.state, location.key])
+  // Scoped to the stage element so focus works when Courier is hosted in a shadow root.
+  const threadStageRef = useRef<HTMLDivElement | null>(null)
   const focusComposer = useCallback(() => {
-    document.querySelector<HTMLTextAreaElement>('.courier-thread-stage textarea')?.focus()
+    threadStageRef.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus()
   }, [])
   const initialConvId = (location.state as { conversationId?: string })?.conversationId
     || searchParams.get('convo')
@@ -923,8 +856,8 @@ export default function CourierLayout() {
     if (!showQuickReply) return
 
     const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null
-      if (target && quickReplyRef.current?.contains(target)) return
+      // composedPath keeps this right when Courier is hosted inside a shadow root.
+      if (quickReplyRef.current && event.composedPath().includes(quickReplyRef.current)) return
       setShowQuickReply(false)
     }
 
@@ -1709,6 +1642,17 @@ export default function CourierLayout() {
     workspaceNote,
   ])
 
+  // Tell the desktop shell (dock Quick replies) what the hosted composer holds and who it goes to.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('ryozan:courier-draft-state', {
+      detail: {
+        conversationId: activeConvId ?? null,
+        recipient: activeConversation ? (activeConversation.name ?? activeConversation.booking_context?.client_name ?? 'Conversation') : null,
+        draft: newMessage,
+      },
+    }))
+  }, [activeConvId, activeConversation, newMessage])
+
   const handleUseSuggestion = useCallback((text: string) => {
     setNewMessage(text)
   }, [])
@@ -1784,7 +1728,7 @@ export default function CourierLayout() {
       <button
         type="button"
         className="courier-tool-btn"
-        onClick={() => document.getElementById('courier-file-input')?.click()}
+        onClick={(event) => ((event.currentTarget.getRootNode() as Document | ShadowRoot).getElementById('courier-file-input') as HTMLInputElement | null)?.click()}
         disabled={isUploading}
         title="Attach"
         aria-label="Attach file"
@@ -2066,7 +2010,7 @@ export default function CourierLayout() {
                   </div>
                 ) : (
                   <div className="courier-thread-shell courier-thread-shell--inline-context">
-                    <div className="courier-thread-stage">
+                    <div className="courier-thread-stage" ref={threadStageRef}>
                       <div className="courier-thread-header">
                         {bookingContext && (
                           <CourierBookingInquiryCard
@@ -2076,6 +2020,7 @@ export default function CourierLayout() {
                             participantCount={activeConversation?.participant_count}
                             loading={activeBookingLoading}
                             onOpenImage={setBookingLightboxUrl}
+                            slotsAsButtons={Boolean(bookingContext?.id && activeBooking && canApproveBooking(effectiveRole, currentUser?.id, activeBooking.artist_id) && isApprovableStatus(activeBooking.status) && activeBooking.deposit_authorization_status !== 'authorized')}
                           >
                             {bookingContext?.id && activeBooking && canApproveBooking(effectiveRole, currentUser?.id, activeBooking.artist_id) && isApprovableStatus(activeBooking.status) && (
                               <BookingApprovalPanel
@@ -2105,6 +2050,7 @@ export default function CourierLayout() {
                         messages={messages}
                         currentUserId={currentUser?.id}
                         currentUserIds={currentUserIds}
+                        collectorConversationId={isCollector ? activeConvId ?? undefined : undefined}
                         loading={messagesLoading}
                         error={messagesError}
                         onRetry={loadMessages}

@@ -1,0 +1,148 @@
+/* Client quote page. Tokens only, plus the booking flow's coral CTA glow.
+   Motion: blocks deal in on the brand easing (420ms, 24px rise, 50ms stagger); no overshoot.
+   prefers-reduced-motion turns it all off. */
+.qp { align-items: flex-start; padding: var(--space-6) var(--space-4) var(--space-8); }
+.qp-deal { width: 100%; max-width: 430px; margin: 0 auto; display: grid; gap: var(--space-4); }
+.qp-deal > * { animation: qp-rise 0.42s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.qp-deal > *:nth-child(2) { animation-delay: 50ms; }
+.qp-deal > *:nth-child(3) { animation-delay: 100ms; }
+.qp-deal > *:nth-child(4) { animation-delay: 150ms; }
+.qp-deal > *:nth-child(n + 5) { animation-delay: 200ms; }
+.qp-head { display: grid; gap: var(--space-1); }
+.qp-eyebrow { color: var(--accent-coral); }
+.qp-head h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.9rem, 9vw, 2.5rem);
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.qp-ref { font-family: var(--font-typewriter); font-size: var(--text-xs); color: var(--text-muted); }
+.qp-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(180deg, rgba(211, 138, 104, 0.08), var(--bg-surface) 60%);
+  box-shadow: var(--shadow-lg);
+}
+.qp-bubble { display: flex; gap: var(--space-2); }
+.qp-avatar {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(211, 138, 104, 0.15);
+  color: var(--accent-coral);
+  font: 700 var(--text-xs) var(--font-btn);
+}
+.qp-bubble p,
+.qp-mine {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 2px 12px 12px 12px;
+  background: rgba(232, 223, 207, 0.06);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  color: var(--text);
+}
+.qp-bubble b {
+  display: block;
+  margin-bottom: var(--space-1);
+  font: 700 var(--text-xs) var(--font-btn);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.qp-sent { display: grid; gap: var(--space-2); justify-items: end; animation: qp-rise 0.42s cubic-bezier(0.16, 1, 0.3, 1); }
+.qp-mine { max-width: 80%; border-radius: 12px 2px 12px 12px; background: rgba(211, 138, 104, 0.14); }
+.qp-sent-note { justify-self: stretch; margin: 0; text-align: center; font-size: var(--text-xs); color: var(--text-muted); }
+.qp-sent-note b { color: var(--sig-ok); }
+.qp-reply {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--well);
+  transition: border-color var(--t-base);
+}
+.qp-reply:focus-within { border-color: var(--accent-coral); }
+.qp-reply input[type='text'] { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: 16px var(--font-body); outline: none; }
+.qp-icon,
+.qp-send {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background var(--t-base), color var(--t-base);
+}
+.qp-send { background: rgba(232, 223, 207, 0.08); cursor: default; }
+.qp-send.on { background: var(--accent-coral); color: var(--accent-ink); cursor: pointer; }
+.qp-thumbs { display: flex; gap: var(--space-2); }
+.qp-thumbs img { width: 44px; height: 44px; border-radius: var(--radius-md); object-fit: cover; display: block; }
+.qp-thumb { position: relative; }
+.qp-thumb button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--danger);
+  color: var(--bone-white);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.qp-slots { display: grid; gap: var(--space-2); }
+.qp-slot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 52px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--well);
+  color: var(--text);
+  font: 500 var(--text-base) var(--font-body);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--t-base), background var(--t-base), box-shadow var(--t-base), transform var(--t-fast);
+}
+.qp-slot small { font: 700 var(--text-xs) var(--font-btn); letter-spacing: 0.12em; color: var(--text-muted); text-transform: uppercase; }
+.qp-slot:active { transform: scale(0.98); }
+.qp-slot[aria-pressed='true'] { border-color: var(--accent-coral); background: rgba(211, 138, 104, 0.1); box-shadow: 0 0 14px rgba(211, 138, 104, 0.25); }
+.qp-slot:focus-visible,
+.qp-reply button:focus-visible { outline: 2px solid var(--accent-coral); outline-offset: 2px; }
+.qp-cta { box-shadow: 0 0 22px 3px rgba(211, 138, 104, 0.45); }
+.qp-cta:active:not(:disabled) { transform: scale(0.98); }
+.qp-cta:disabled { box-shadow: none; opacity: 0.45; cursor: not-allowed; }
+.qp-note { margin: 0; text-align: center; font-size: var(--text-xs); color: var(--text-muted); }
+.qp-mark { justify-self: center; width: 40px; height: 40px; opacity: 0.5; }
+@keyframes qp-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .qp-deal > *,
+  .qp-sent { animation: none; }
+  .qp-slot,
+  .qp-reply,
+  .qp-icon,
+  .qp-send { transition: none; }
+  .qp-slot:active,
+  .qp-cta:active:not(:disabled) { transform: none; }
+}

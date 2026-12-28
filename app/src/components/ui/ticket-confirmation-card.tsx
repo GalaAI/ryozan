@@ -101,6 +101,7 @@ export const TicketBarcode = ({ value }: { value: string }) => {
 export interface TicketProps extends React.HTMLAttributes<HTMLDivElement> {
   ticketId: string
   amount: number
+  paymentRequired?: boolean
   date: Date | string
   cardHolder: string
   last4Digits?: string
@@ -118,6 +119,7 @@ export const AnimatedTicket = React.forwardRef<HTMLDivElement, TicketProps>(
       className,
       ticketId,
       amount,
+      paymentRequired = true,
       date,
       cardHolder,
       last4Digits = "8237",
@@ -175,7 +177,7 @@ export const AnimatedTicket = React.forwardRef<HTMLDivElement, TicketProps>(
 
             <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full border border-[#70c27b] bg-[#70c27b]/10 mb-2">
               <span className="w-1.5 h-1.5 rounded-full bg-[#70c27b]" />
-              <span className="font-mono text-[9px] font-bold tracking-[0.16em] uppercase text-[#70c27b]">Paid &amp; Sealed</span>
+              <span className="font-mono text-[9px] font-bold tracking-[0.16em] uppercase text-[#70c27b]">{paymentRequired ? "Paid & Sealed" : "Confirmed"}</span>
             </div>
 
             <h2 className="text-2xl font-black font-['Poppins'] tracking-wide text-[#f4ecdd] uppercase mt-1">
@@ -194,8 +196,8 @@ export const AnimatedTicket = React.forwardRef<HTMLDivElement, TicketProps>(
                 <p className="font-mono font-bold text-xs text-[#e2dac2] mt-0.5">{ticketId}</p>
               </div>
               <div className="text-right">
-                <p className="text-[8.5px] font-mono font-bold tracking-[0.18em] uppercase text-[rgba(226,218,194,0.5)]">Amount</p>
-                <p className="font-semibold text-sm text-[var(--accent-coral)] mt-0.5">{formattedAmount}</p>
+                <p className="text-[8.5px] font-mono font-bold tracking-[0.18em] uppercase text-[rgba(226,218,194,0.5)]">{paymentRequired ? "Amount" : "Deposit"}</p>
+                <p className="font-semibold text-sm text-[var(--accent-coral)] mt-0.5">{paymentRequired ? formattedAmount : "None"}</p>
               </div>
               {artistName ? (
                 <div className="col-span-2 pt-2 border-t border-[#2a2316]">
@@ -210,7 +212,7 @@ export const AnimatedTicket = React.forwardRef<HTMLDivElement, TicketProps>(
             </div>
 
             {/* Payment Method stub */}
-            <div className="bg-[#101110] border border-[#2a2316] p-3 rounded-xl flex items-center justify-between">
+            {paymentRequired && <div className="bg-[#101110] border border-[#2a2316] p-3 rounded-xl flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <PaymentMethodIcon brand={paymentBrand} />
                 <div>
@@ -221,7 +223,7 @@ export const AnimatedTicket = React.forwardRef<HTMLDivElement, TicketProps>(
               <span className="font-mono text-[8.5px] uppercase tracking-wider text-[#70c27b] bg-[#70c27b]/10 border border-[#70c27b]/25 px-2 py-0.5 rounded">
                 Cleared
               </span>
-            </div>
+            </div>}
 
             {/* Connected collector-pass stub adapted from the 21st Admit One pattern. */}
             <div className="relative -mx-6 -mb-5 mt-5 px-6 pb-5 pt-4 bg-[linear-gradient(90deg,rgba(217,87,60,0.08),rgba(10,11,10,0.28))]">

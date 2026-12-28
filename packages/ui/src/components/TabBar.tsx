@@ -10,7 +10,7 @@ export interface TabItem {
   hint?: string;
 }
 
-export interface TabBarProps extends React.HTMLAttributes<HTMLElement> {
+export interface TabBarProps extends Omit<React.HTMLAttributes<HTMLElement>, 'onSelect'> {
   tabs: TabItem[];
   activeId: string;
   onSelect: (id: string) => void;

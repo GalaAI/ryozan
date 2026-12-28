@@ -55,6 +55,8 @@ class ParticipantResponse(BaseModel):
     role: str
     joined_at: datetime
     last_read_at: datetime | None = None
+    #: Shop staff rather than a client. `role` is only their place in this thread.
+    is_staff: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -75,6 +77,9 @@ class MessageCreate(BaseModel):
     # messages leave this null. Validated against a type-specific schema
     # by app.services.artifacts.validate_payload() on create.
     artifact_payload: dict[str, Any] | None = None
+    # The newest message the sender had seen, or null for an empty thread. When
+    # given, nothing is sent if the thread has moved on. Left out, no check.
+    expected_last_message_id: UUID | None = None
 
 
 class MessageResponse(BaseModel):

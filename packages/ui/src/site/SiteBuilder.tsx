@@ -30,33 +30,62 @@ export interface SiteBuilderProps {
   gaps?: string[];
   /** The live website, once there is one. */
   liveHref?: string;
+  /** Gala, who makes the changes the owner asks for. Without it only the controls by hand show. */
+  agent?: SiteAgent;
+}
+
+/** One line of the talk with Gala. A change she made keeps its Undo until it is used. */
+export interface SiteAgentTurn {
+  id: string;
+  from: 'you' | 'gala';
+  text: string;
+  /** What changed on the page, one plain line each. */
+  changes?: string[];
+  undone?: boolean;
+  /** She could not answer. The same words can be sent again. */
+  failed?: boolean;
+}
+
+export interface SiteAgent {
+  /** Off until this studio has a model key. */
+  ready: boolean;
+  working: boolean;
+  turns: SiteAgentTurn[];
+  onAsk: (message: string, about: { page: string; part: string | null; photos: string[] }) => void;
+  onUndo: (turnId: string) => void;
 }
 
 type Fold = 'pages' | 'parts' | 'words' | 'look';
 
 /**
  * New component justification: the owner builds a website in one place, with what visitors see beside it.
- * Four folds and only one open at a time keep every choice on a single surface. On a phone the page and the
- * controls take turns, and pressing a part of the page opens its words.
+ * They say what they want and Gala changes the page while they watch; pressing a part means "this one". The
+ * controls by hand sit folded underneath, one open at a time. On a phone the page stays on top and the talk
+ * stays below it, so a change is always seen as it lands.
  */
 const css = `
 .rz-build{container-type:inline-size;display:flex;flex-direction:column;height:100%;min-height:0;background:var(--bg-dark);color:var(--text)}
 .rz-build *{box-sizing:border-box;min-width:0}
 .rz-build-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--border-subtle)}
-.rz-build-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
-.rz-build-side,.rz-build-view{min-height:0;overflow:auto}
-.rz-build-side{padding:var(--space-4)}
-.rz-build-main[data-show=edit] .rz-build-view,.rz-build-main[data-show=view] .rz-build-side{display:none}
-.rz-build-view{padding:var(--space-3);background:var(--panel)}
+.rz-build-main{flex:1;min-height:0;display:flex;flex-direction:column}
+.rz-build-view{order:0;flex:1 1 40%;min-height:0;overflow:auto;padding:var(--space-3);background:var(--panel)}
+.rz-build-side{order:1;flex:0 1 auto;max-height:58%;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--border-subtle)}
+.rz-build-side[data-hands=true]{max-height:70%}
+.rz-build-talk{flex:0 1 auto;min-height:0;overflow:auto;padding:var(--space-3) var(--space-4) 0}
+.rz-build-side[data-hands=true] .rz-build-talk{display:none}
+.rz-build-ask{flex:none;padding:var(--space-3) var(--space-4)}
+.rz-build-hands{flex:0 1 auto;min-height:0;overflow:auto;padding:0 var(--space-4);border-top:1px solid var(--border-subtle)}
 .rz-build-sheet{margin:0 auto;overflow:hidden;border:1px solid var(--border-subtle);border-radius:14px;min-height:60%}
 .rz-build-size{display:none}
 .rz-build button:focus-visible,.rz-build select:focus-visible,.rz-build summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.rz-build-ideas{display:flex;gap:var(--space-2);overflow-x:auto;padding-bottom:var(--space-1)}
 @container (min-width:900px){
-.rz-build-main{grid-template-columns:minmax(320px,400px) minmax(0,1fr)}
-.rz-build-main[data-show] .rz-build-side,.rz-build-main[data-show] .rz-build-view{display:block}
-.rz-build-side{border-right:1px solid var(--border-subtle)}
+.rz-build-main{display:grid;grid-template-columns:minmax(320px,400px) minmax(0,1fr)}
+.rz-build-side,.rz-build-side[data-hands=true]{order:0;max-height:none;border-top:0;border-right:1px solid var(--border-subtle)}
+.rz-build-talk{flex:1 1 auto}
+.rz-build-side[data-hands=true] .rz-build-talk{display:block;flex:0 1 40%}
 .rz-build-view{padding:var(--space-4)}
-.rz-build-turn{display:none!important}
+.rz-build-ideas{flex-wrap:wrap}
 .rz-build-size{display:flex}
 .rz-build-sheet[data-size=phone]{max-width:390px}
 }
@@ -182,13 +211,111 @@ function PartEditor({ part, onPart, onUpload }: { part: SitePart; onPart: (chang
   );
 }
 
+const IDEAS = ['Make it light and warm', 'Write our story with me', 'Add a page about aftercare', 'Put booking right under the photo'];
+
+const bubble = (mine: boolean): React.CSSProperties => ({
+  justifySelf: mine ? 'end' : 'start', maxWidth: '92%', margin: 0, padding: 'var(--space-2) var(--space-3)', borderRadius: radius.md,
+  border: `1px solid ${mine ? color.gold : color.borderSubtle}`, background: mine ? 'transparent' : color.panel,
+  color: color.text, font: `400 var(--text-sm)/1.5 ${font.body}`, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+});
+
+function Talk({ agent, gaps }: { agent: SiteAgent; gaps: string[] }) {
+  const end = React.useRef<HTMLDivElement>(null);
+  const count = agent.turns.length;
+  React.useEffect(() => { if (count) end.current?.scrollIntoView?.({ block: 'nearest' }); }, [count, agent.working]);
+  return (
+    <div className="rz-build-talk" role="log" aria-label="What you and Gala said">
+      <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+        {!count ? <p style={bubble(false)}>Tell me what you want your website to say or look like and I will change it while you watch. Press any part of the page to talk about just that part.</p> : null}
+        {!count && gaps.length ? <p style={quiet}>Still missing: {gaps.join(' ')}</p> : null}
+        {agent.turns.map((turn) => (
+          <div key={turn.id} style={{ display: 'grid', gap: 'var(--space-2)' }}>
+            <p role={turn.failed ? 'alert' : undefined} style={{ ...bubble(turn.from === 'you'), ...(turn.failed ? { borderColor: color.danger } : null) }}>{turn.text}</p>
+            {turn.changes?.length ? (
+              <div style={{ ...row, alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                <ul style={{ ...quiet, paddingLeft: 'var(--space-4)', textDecoration: turn.undone ? 'line-through' : 'none' }}>
+                  {turn.changes.map((line, i) => <li key={i}>{line}</li>)}
+                </ul>
+                <Button variant="ghost" size="sm" disabled={turn.undone} style={{ flex: 'none', minHeight: layout.touchMin, opacity: turn.undone ? 0.5 : 1 }} onClick={() => agent.onUndo(turn.id)}>{turn.undone ? 'Undone' : 'Undo'}</Button>
+              </div>
+            ) : null}
+          </div>
+        ))}
+        {agent.working ? <p role="status" style={quiet}>Gala is changing the page{'\u2026'}</p> : null}
+        <div ref={end} />
+      </div>
+    </div>
+  );
+}
+
+function AskGala({ agent, page, part, onClearPart, onUpload }: {
+  agent: SiteAgent; page: string; part: SitePart | null; onClearPart: () => void; onUpload: SiteBuilderProps['onUpload'];
+}) {
+  const [text, setText] = React.useState('');
+  const [photos, setPhotos] = React.useState<string[]>([]);
+  const [saving, setSaving] = React.useState(0);
+  const [problem, setProblem] = React.useState('');
+  const ask = (message: string) => {
+    if (!message.trim() || agent.working || saving) return;
+    agent.onAsk(message.trim(), { page, part: part?.id ?? null, photos });
+    setText('');
+    setPhotos([]);
+  };
+  const attach = async (files: File[]) => {
+    setProblem('');
+    setSaving(files.length);
+    for (const file of files) {
+      try { const url = await onUpload(file); setPhotos((all) => [...all, url]); } catch (error) { setProblem(`${file.name}: ${error instanceof Error ? error.message : 'that did not save. Try again.'}`); }
+      setSaving((left) => left - 1);
+    }
+  };
+
+  if (!agent.ready) {
+    return <div className="rz-build-ask"><p style={quiet}>Gala is not connected on this studio yet. Until she is, change anything by hand below.</p></div>;
+  }
+  return (
+    <form className="rz-build-ask" style={{ display: 'grid', gap: 'var(--space-2)' }} onSubmit={(event) => { event.preventDefault(); ask(text); }}>
+      {!agent.turns.length && !part ? (
+        <div className="rz-build-ideas" role="group" aria-label="Things to try">
+          {IDEAS.map((idea) => <Button key={idea} type="button" variant="outline" size="sm" style={{ flex: 'none', minHeight: layout.touchMin }} disabled={agent.working} onClick={() => ask(idea)}>{idea}</Button>)}
+        </div>
+      ) : null}
+      {part ? (
+        <div style={{ ...row, justifyContent: 'space-between' }}>
+          <p style={{ ...quiet, color: color.goldText }}>Talking about: {part.title || SITE_PARTS[part.kind].name}</p>
+          <IconButton label="Talk about the whole page" onClick={onClearPart}>×</IconButton>
+        </div>
+      ) : null}
+      <TextArea
+        label="Tell Gala what you want" rows={2} value={text} maxLength={4000}
+        placeholder={part ? 'Make this shorter' : 'Add our hours and make the photo bigger'}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); ask(text); } }}
+      />
+      {photos.length ? (
+        <ul style={{ ...row, flexWrap: 'wrap', listStyle: 'none', margin: 0, padding: 0 }}>
+          {photos.map((url, i) => <li key={url}><img src={url} alt={`Photo ${i + 1} to use`} style={{ ...thumb, width: 56, aspectRatio: '1' }} /></li>)}
+          <li><Button type="button" variant="ghost" size="sm" onClick={() => setPhotos([])}>Clear photos</Button></li>
+        </ul>
+      ) : null}
+      {problem ? <p role="alert" style={{ ...quiet, color: color.danger }}>{problem}</p> : null}
+      <div style={{ ...row, justifyContent: 'space-between' }}>
+        <FileButton multiple label={saving ? 'Saving\u2026' : 'Add photos'} disabled={saving > 0} onFiles={(files) => void attach(files.slice(0, 12 - photos.length))} />
+        <Button type="submit" disabled={!text.trim() || agent.working || saving > 0} style={{ opacity: text.trim() && !agent.working && !saving ? 1 : 0.5 }}>{agent.working ? 'Working\u2026' : 'Send'}</Button>
+      </div>
+    </form>
+  );
+}
+
 export function SiteBuilder({
-  site, onChange, shop, artists, flash, onUpload, onPublish, onBack, status, publishing = false, canPublish, gaps = [], liveHref,
+  site, onChange, shop, artists, flash, onUpload, onPublish, onBack, status, publishing = false, canPublish, gaps = [], liveHref, agent,
 }: SiteBuilderProps) {
   const [open, setOpen] = React.useState<Fold | ''>('parts');
   const [pageIndex, setPageIndex] = React.useState(0);
   const [picked, setPicked] = React.useState<string | null>(null);
-  const [show, setShow] = React.useState<'edit' | 'view'>('edit');
+  const byHandOnly = !agent?.ready;
+  const [handsOpen, setHands] = React.useState<boolean | null>(null);
+  const hands = handsOpen ?? byHandOnly;
   const [size, setSize] = React.useState<'phone' | 'computer'>('phone');
   const [newPage, setNewPage] = React.useState('');
   const sideRef = React.useRef<HTMLDivElement>(null);
@@ -201,7 +328,7 @@ export function SiteBuilder({
   const page = site.pages[index];
   const part = page.parts.find((candidate) => candidate.id === picked) ?? null;
 
-  const pick = (id: string) => { setPicked(id); setOpen('words'); setShow('edit'); sideRef.current?.scrollTo?.({ top: 0 }); };
+  const pick = (id: string) => { setPicked(id); setOpen('words'); sideRef.current?.scrollTo?.({ top: 0 }); };
   const goTo = (next: number) => { setPageIndex(next); setPicked(null); };
   const add = (kind: SitePartKind) => { const made = siteEdits.addPart(site, index, kind); onChange(made.site); pick(made.id); };
 
@@ -294,14 +421,29 @@ export function SiteBuilder({
           <h1 style={{ margin: 0, font: `700 var(--text-base)/1.3 ${font.body}`, color: color.text }}>Your website</h1>
           <p role="status" style={quiet}>{status}{liveHref ? <> <a href={liveHref} target="_blank" rel="noopener noreferrer" style={{ color: color.goldText }}>See it live</a></> : null}</p>
         </div>
-        <span className="rz-build-turn"><Button variant="outline" onClick={() => setShow(show === 'edit' ? 'view' : 'edit')}>{show === 'edit' ? 'See the page' : 'Edit'}</Button></span>
         <span className="rz-build-size" role="group" aria-label="Preview size" style={{ gap: 'var(--space-2)' }}>
           {(['phone', 'computer'] as const).map((id) => <Button key={id} variant={size === id ? 'outline' : 'ghost'} aria-pressed={size === id} onClick={() => setSize(id)}>{id}</Button>)}
         </span>
         <Button disabled={!canPublish || publishing} style={{ opacity: canPublish && !publishing ? 1 : 0.5 }} onClick={onPublish}>{publishing ? 'Publishing\u2026' : 'Publish'}</Button>
       </div>
-      <div className="rz-build-main" data-show={show}>
-        <div className="rz-build-side" ref={sideRef}>
+      <div className="rz-build-main">
+        <div className="rz-build-side" data-hands={hands}>
+          {agent ? (
+            <>
+              <Talk agent={agent} gaps={gaps} />
+              <AskGala agent={agent} page={page.slug} part={part} onClearPart={() => setPicked(null)} onUpload={onUpload} />
+            </>
+          ) : null}
+          <div className="rz-build-hands" ref={sideRef}>
+          {agent ? (
+            <button
+              type="button" aria-expanded={hands} onClick={() => setHands(!hands)}
+              style={{ ...row, justifyContent: 'space-between', width: '100%', minHeight: layout.touchMin, padding: 0, border: 0, background: 'none', color: color.textMuted, font: `600 var(--text-sm)/1.3 ${font.body}`, textAlign: 'left', cursor: 'pointer' }}
+            >
+              <span>Change it by hand</span><span aria-hidden="true">{hands ? '\u2212' : '+'}</span>
+            </button>
+          ) : null}
+          {hands ? <>
           {folds.map((fold) => {
             const shown = open === fold.id;
             return (
@@ -325,6 +467,8 @@ export function SiteBuilder({
               <ul style={{ ...quiet, paddingLeft: 'var(--space-4)' }}>{gaps.map((gap) => <li key={gap}>{gap}</li>)}</ul>
             </div>
           ) : null}
+          </> : null}
+          </div>
         </div>
         <div className="rz-build-view" aria-label="What visitors see" role="region">
           <div className="rz-build-sheet" data-size={size}>

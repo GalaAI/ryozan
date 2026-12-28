@@ -37,7 +37,7 @@ const WEDNESDAY = '2026-11-04'
 test('neutral settings hold no studio data', () => {
   for (const [key, value] of Object.entries(NEUTRAL_STUDIO_SETTINGS)) {
     if (key === 'booking_days' || key === 'booking_hours' || key === 'site') continue
-    assert.ok(value === '' || (Array.isArray(value) && value.length === 0), key)
+    assert.ok(value === '' || value === false || (Array.isArray(value) && value.length === 0), key)
   }
   assert.deepEqual(NEUTRAL_STUDIO_SETTINGS.booking_days, { closed_weekdays: [], request_only_weekdays: [], request_only_artist_slugs: [] })
   assert.deepEqual(NEUTRAL_STUDIO_SETTINGS.booking_hours, { work: {}, consultation: {} })

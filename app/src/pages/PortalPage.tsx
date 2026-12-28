@@ -338,13 +338,13 @@ export default function PortalPage() {
           </Link>
 
           {/* Branding */}
-          <h1 className="club-title">Collector's Club</h1>
+          <h1 className="club-title">{mode === 'register' ? 'Create your account' : 'Sign in'}</h1>
 
               {/* New/unknown user: subtitle */}
               <p className="club-subtitle">
                 {mode === 'register'
-                  ? 'Create your account to unlock Side Quests, fast check-ins, and exclusive rewards!'
-                  : 'Join Collector\'s Club for Side Quests, fast check-ins, and epic giveaways!'}
+                  ? 'Create your account to see your bookings, messages and waivers in one place.'
+                  : 'Sign in, or create an account to see your bookings, messages and waivers.'}
               </p>
               <div className="auth-avatar-default" aria-hidden="true">
                 <div className="auth-default-icon">
@@ -479,8 +479,8 @@ export default function PortalPage() {
 
               {fromWaiver && (
                 <p style={{ fontSize: '0.75rem', color: 'var(--muted)', margin: '0.25rem 0 0', lineHeight: 1.5 }}>
-                  Your waiver has been submitted. Create an account to track your bookings,
-                  earn RYO, and access the Collector's Club.
+                  Your waiver has been submitted. Create an account to track your bookings
+                  and message the shop.
                 </p>
               )}
 
@@ -489,7 +489,7 @@ export default function PortalPage() {
                 className="btn btn-primary login-submit-btn"
                 disabled={regLoading}
               >
-                {regLoading ? 'Creating Account...' : 'Join Collector\'s Club'}
+                {regLoading ? 'Creating Account...' : 'Create account'}
               </button>
 
               {signInOptions.google && (

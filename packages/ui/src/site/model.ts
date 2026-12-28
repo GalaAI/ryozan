@@ -181,6 +181,84 @@ export const siteEdits = {
   removePage: (site: SiteData, page: number): SiteData => (page === 0 ? site : { ...site, pages: site.pages.filter((_, i) => i !== page) }),
 };
 
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** `list` put in the order `like` has, leaving anything `like` does not know where it stands. */
+function inOrder<T>(list: T[], key: (item: T) => string, like: string[]): T[] {
+  const known = list.filter((item) => like.includes(key(item))).sort((a, b) => like.indexOf(key(a)) - like.indexOf(key(b)));
+  return list.map((item) => (like.includes(key(item)) ? known.shift()! : item));
+}
+
+/**
+ * Make on `site` the change that turned `from` into `to`, and leave everything else on it alone. The agent answers
+ * after the owner may have typed more, and an undo comes after later changes, so neither can put a whole copy back.
+ * Undo is the same thing backwards: carryChange(site, after, before).
+ */
+export function carryChange(site: SiteData, from: SiteData, to: SiteData): SiteData {
+  const find = (doc: SiteData, id: string) => {
+    for (const page of doc.pages) {
+      const at = page.parts.findIndex((part) => part.id === id);
+      if (at >= 0) return { page, at, part: page.parts[at] };
+    }
+    return null;
+  };
+  const look = { ...site.look };
+  for (const key of Object.keys(to.look) as Array<keyof SiteLook>) {
+    if (from.look[key] !== to.look[key]) Object.assign(look, { [key]: to.look[key] });
+  }
+
+  let pages = site.pages
+    .filter((page) => to.pages.some((p) => p.slug === page.slug) || !from.pages.some((p) => p.slug === page.slug))
+    .map((page) => {
+      const was = from.pages.find((p) => p.slug === page.slug);
+      const now = to.pages.find((p) => p.slug === page.slug);
+      return { ...page, name: was && now && was.name !== now.name ? now.name : page.name, parts: [...page.parts] };
+    });
+  to.pages.forEach((page, at) => {
+    if (!from.pages.some((p) => p.slug === page.slug) && !pages.some((p) => p.slug === page.slug)) {
+      pages.splice(Math.max(1, Math.min(at, pages.length)), 0, { ...page, parts: [] });
+    }
+  });
+  if (!same(from.pages.map((p) => p.slug), to.pages.map((p) => p.slug))) pages = inOrder(pages, (p) => p.slug, to.pages.map((p) => p.slug));
+
+  const ids = new Set([...from.pages, ...to.pages].flatMap((page) => page.parts.map((part) => part.id)));
+  for (const id of ids) {
+    const was = find(from, id);
+    const now = find(to, id);
+    const here = find({ ...site, pages }, id);
+    if (was && !now) {
+      if (here) here.page.parts.splice(here.at, 1);
+      continue;
+    }
+    if (!now) continue;
+    const home = pages.find((page) => page.slug === now.page.slug);
+    if (!was && here && !same(here.part, now.part)) {
+      // The owner added a part of their own under the same id meanwhile. Both stay.
+      home?.parts.splice(Math.min(now.at, home.parts.length), 0, { ...now.part, id: newPartId({ ...site, pages }, now.part.kind) });
+      continue;
+    }
+    if (!was || was.page.slug !== now.page.slug) {
+      // New here, or moved to another page.
+      if (here) here.page.parts.splice(here.at, 1);
+      home?.parts.splice(Math.min(now.at, home.parts.length), 0, was && here ? here.part : now.part);
+    }
+    if (was && here && !same(was.part, now.part)) {
+      const target = find({ ...site, pages }, id);
+      const changed: Partial<SitePart> = {};
+      for (const key of Object.keys(now.part) as Array<keyof SitePart>) {
+        if (!same(was.part[key], now.part[key])) Object.assign(changed, { [key]: now.part[key] });
+      }
+      if (target) target.page.parts[target.at] = { ...target.part, ...changed };
+    }
+  }
+  for (const page of pages) {
+    const was = from.pages.find((p) => p.slug === page.slug)?.parts.map((part) => part.id);
+    const now = to.pages.find((p) => p.slug === page.slug)?.parts.map((part) => part.id);
+    if (was && now && !same(was, now)) page.parts = inOrder(page.parts, (part) => part.id, now);
+  }
+  return { ...site, look, pages };
+}
+
 export const pagePath = (slug: string): string => (slug ? `/p/${slug}` : '/');
 
 /** What a visitor would find missing. Said before publishing; never blocks it. */

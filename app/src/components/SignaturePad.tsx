@@ -8,6 +8,7 @@
  */
 
 import { useRef, useCallback } from 'react'
+import '../styles/signature-pad.css'
 
 interface SignaturePadProps {
   /** Called with a base64 PNG data URL after each stroke, or '' on clear */

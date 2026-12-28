@@ -47,10 +47,15 @@ export { Chip, ChipGroup } from './components/Chip';
 export type { ChipProps, ChipGroupProps } from './components/Chip';
 
 export { Badge, StatusText } from './components/Badge';
+
+
 export type { BadgeProps, BadgeTone, StatusTextProps } from './components/Badge';
 
 export { TextField } from './components/TextField';
 export type { TextFieldProps } from './components/TextField';
+export { TextArea } from './components/TextArea';
+export type { TextAreaProps } from './components/TextArea';
+
 
 export { TextArea } from './components/TextArea';
 export type { TextAreaProps } from './components/TextArea';
@@ -113,6 +118,15 @@ export type { ChatBubbleProps } from './components/ChatBubble';
 export { ActionCard, ActionCardFace } from './components/ActionCard';
 export type { ActionCardProps, ActionCardShell, AgentActionCard } from './components/ActionCard';
 
+export { MediaIcon, MediaTile, MediaGrid } from './components/MediaTile';
+export type { MediaTileKind, MediaTileProps, MediaGridProps } from './components/MediaTile';
+
+export { MediaTray } from './components/MediaTray';
+export type { MediaTrayItem, MediaTrayProps } from './components/MediaTray';
+
+export { MediaViewer } from './components/MediaViewer';
+export type { MediaViewerProps } from './components/MediaViewer';
+
 export { ReceiptBlock } from './components/ReceiptBlock';
 export type { ReceiptBlockProps } from './components/ReceiptBlock';
 
@@ -120,10 +134,25 @@ export type { ReceiptBlockProps } from './components/ReceiptBlock';
 export { SitePage } from './site/SitePage';
 export type { SitePageProps } from './site/SitePage';
 export { SiteBuilder } from './site/SiteBuilder';
-export type { SiteBuilderProps } from './site/SiteBuilder';
+export type { SiteAgent, SiteAgentTurn, SiteBuilderProps } from './site/SiteBuilder';
 export * from './site/model';
+
+export { BookingRequestCard, BookingRequestIcons } from './components/BookingRequestCard';
+export type { BookingRequestCardProps, BookingRequestReference, BookingRequestVariant } from './components/BookingRequestCard';
+
+export { BookingApprovalCard } from './components/BookingApprovalCard';
+export type {
+  BookingApprovalCardProps,
+  ApprovalSlot,
+  ApprovalDefaults,
+  ApprovalDepositSource,
+  ApprovalRequest,
+  ApprovalResult,
+} from './components/BookingApprovalCard';
 
 // ── assembled screens ─────────────────────────────────────
 // Use THESE, not the primitives, when you need a screen. A screen that is
 // missing here has not been designed — ask, do not author it.
 export * from './screens';
+
+// ── host boundaries ───────────────────────────────────────

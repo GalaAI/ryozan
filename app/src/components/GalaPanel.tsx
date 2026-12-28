@@ -10,6 +10,7 @@
  * Scoped to: tattoo, business, art, marketing, Ryozan operations.
  */
 
+import { REWARDS_VISIBLE } from '../lib/hidden-areas'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../stores/auth'
@@ -249,7 +250,7 @@ const NAV_COMMANDS: Record<string, string> = {
   shop: ROUTES.HUSTLE,
   huddle: ROUTES.HUDDLE,
   courier: ROUTES.COURIER,
-  guild: ROUTES.GUILD,
+  ...(REWARDS_VISIBLE ? { guild: ROUTES.GUILD } : {}),
   vault: ROUTES.VAULT,
   home: ROUTES.DASHBOARD,
   nexus: ROUTES.DASHBOARD,

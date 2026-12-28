@@ -58,8 +58,9 @@ function fmtDate(iso: string): string {
   })
 }
 
-function fmtCurrency(cents: number): string {
-  return `$${(cents / 100).toFixed(2)}`
+/** Booking totals and deposits come from the API in dollars, not cents. */
+function fmtCurrency(dollars: number): string {
+  return `$${dollars.toFixed(2)}`
 }
 
 function initials(name: string): string {
@@ -192,8 +193,8 @@ export default function ClientsPage() {
       client.bookings.push(b)
       client.bookingCount++
       if (b.created_at > client.lastVisit) client.lastVisit = b.created_at
-      if (b.estimated_total) client.totalSpend += b.estimated_total
-      if (b.deposit_amount) client.depositTotal += b.deposit_amount
+      if (b.estimated_total) client.totalSpend += Number(b.estimated_total)
+      if (b.deposit_amount) client.depositTotal += Number(b.deposit_amount)
     }
 
     let result = Array.from(map.values())
@@ -461,7 +462,7 @@ export default function ClientsPage() {
                               <span className="cl-booking-date">{fmtDate(b.created_at)}</span>
                               {b.estimated_total ? (
                                 <span className="cl-booking-amount">
-                                  {fmtCurrency(b.estimated_total)}
+                                  {fmtCurrency(Number(b.estimated_total))}
                                 </span>
                               ) : null}
                             </div>

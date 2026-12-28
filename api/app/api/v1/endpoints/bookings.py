@@ -5313,6 +5313,8 @@ async def approve_booking_request(
     _require_booking_management_access(current_user, booking)
     if booking.status not in {BookingStatus.PENDING, BookingStatus.QUOTED}:
         raise HTTPException(status_code=409, detail=f"Cannot approve a {booking.status} booking")
+    if body.expected_status and booking.status != body.expected_status:
+        raise HTTPException(status_code=409, detail="This request was just answered. Reload it to see where it stands.")
     if booking.deposit_authorization_status == "authorized":
         # A bring-your-own-flash deposit is already held on the card; confirming
         # the booking captures it. A second deposit request would double-charge.

@@ -14,6 +14,8 @@ export const HEALTH_URL = (import.meta.env.VITE_API_URL ?? '') + '/health'   // 
 export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
 const STORAGE_KEY = 'ryozan_token'
 const DEFAULT_REQUEST_TIMEOUT_MS = 20000
+const AI_CHAT_TIMEOUT_MS = 90000
+const UPLOAD_STALL_MS = 60000
 
 let _token: string | null = null
 
@@ -68,7 +70,7 @@ export function hydrateToken(): boolean {
 
 async function request<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit & { timeoutMs?: number } = {}
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -80,7 +82,7 @@ async function request<T>(
     headers['Authorization'] = `Bearer ${token}`
   }
 
-  const timeout = AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS)
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS)
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
 
   try {
@@ -1460,6 +1462,75 @@ export const conversations = {
       }),
     }),
 
+  /**
+   * Store one photo or video for a message in this conversation. It is not sent
+   * until its key goes out in a message. Uses XHR because fetch can't report
+   * upload progress, and gives up only when the upload stops moving.
+   */
+  uploadAttachment: (
+    convId: string,
+    file: Blob,
+    fileName: string,
+    { onProgress, signal }: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
+  ) => new Promise<{ key: string; type: string }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    let stalled = 0
+    const watch = () => {
+      window.clearTimeout(stalled)
+      stalled = window.setTimeout(() => {
+        reject(new ApiError(0, 'The upload stopped moving. Check your connection.', 'request_timeout'))
+        xhr.abort()
+      }, UPLOAD_STALL_MS)
+    }
+    const cancel = () => xhr.abort()
+    xhr.onloadend = () => {
+      window.clearTimeout(stalled)
+      signal?.removeEventListener('abort', cancel)
+    }
+    xhr.onabort = () => reject(new ApiError(0, 'Upload cancelled.', 'request_cancelled'))
+    xhr.onerror = () => reject(new ApiError(0, 'Unable to reach the server. Check your connection.', 'network_error'))
+    xhr.upload.onprogress = (event) => {
+      watch()
+      if (event.lengthComputable) onProgress?.(event.loaded / event.total)
+    }
+    xhr.onload = () => {
+      let body: { key?: string; type?: string; detail?: unknown } = {}
+      try {
+        body = JSON.parse(xhr.responseText)
+      } catch {
+        // Handled below: an unreadable answer has no key.
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && body.key && body.type) resolve({ key: body.key, type: body.type })
+      else reject(new ApiError(xhr.status, parseDetail(body.detail, 'That file could not be uploaded.')))
+    }
+    if (signal?.aborted) {
+      reject(new ApiError(0, 'Upload cancelled.', 'request_cancelled'))
+      return
+    }
+    signal?.addEventListener('abort', cancel)
+    xhr.open('POST', `${API_BASE}/conversations/${convId}/attachments`)
+    const token = getToken()
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    const form = new FormData()
+    form.append('file', file, fileName || 'photo')
+    watch()
+    xhr.send(form)
+  }),
+
+  /** One photo or video from a message, to save on this device. Counts files the way the thread shows them. */
+  messageFile: async (convId: string, messageId: string, index: number, signal?: AbortSignal): Promise<File> => {
+    const token = getToken()
+    const res = await fetch(`${API_BASE}/conversations/${convId}/messages/${messageId}/files/${index}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal,
+    })
+    if (!res.ok) throw new ApiError(res.status, 'That file can\'t be saved from here.')
+    const blob = await res.blob()
+    const name = res.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1]
+    const type = blob.type || res.headers.get('Content-Type') || ''
+    return new File([blob], name ?? `photo-${index + 1}.${type.split('/')[1]?.replace('jpeg', 'jpg').replace('quicktime', 'mov') || 'jpg'}`, { type })
+  },
+
   sendChannelMessage: (
     convId: string,
     data: { channel: 'courier' | 'sms' | 'whatsapp'; content: string; to?: string; is_transactional?: boolean },
@@ -2011,6 +2082,10 @@ export const studio = {
   publishSite: (site: SiteData) =>
     request<EditableSite>('/studio/site/publish', { method: 'POST', body: JSON.stringify(site) }),
 
+  /** Tell the agent what to change. Answers with the changed draft; saves and publishes nothing. */
+  askForSiteChange: (ask: SiteAsk) =>
+    request<SiteAnswer>('/studio/site/ask', { method: 'POST', body: JSON.stringify(ask), timeoutMs: 150_000 }),
+
   /** Raw fetch: FormData sets its own Content-Type. */
   uploadSitePhoto: async (file: File): Promise<string> => {
     const body = new FormData()
@@ -2044,6 +2119,23 @@ export interface EditableSite {
   is_live: boolean
   /** Visitors see something other than this draft. */
   has_changes: boolean
+  /** This install has a model key, so the builder's agent can answer. */
+  agent_ready: boolean
+}
+
+export interface SiteAsk {
+  message: string
+  site: SiteData
+  page: string
+  part: string | null
+  photos: string[]
+  history: Array<{ role: 'user' | 'assistant'; text: string }>
+}
+
+export interface SiteAnswer {
+  say: string
+  site: SiteData | null
+  changes: string[]
 }
 
 /** What the owner can change in the app, by the server's setting names. */
@@ -2424,6 +2516,16 @@ export const quests = {
 }
 
 export const waiver = {
+  /** Staff: the caller's own client waivers waiting for their countersignature. */
+  countersignQueue: () => request<{ waivers: WaiverListItem[]; total: number }>('/waiver/countersign-queue'),
+
+  /** Staff: countersign the caller's own open waivers (all, or the given ids) with one signature. */
+  countersignAll: (data: { signature_data: string; waiver_ids?: string[]; client_condition_notes?: string }) =>
+    request<{ signed: string[]; skipped: string[]; artist_name: string | null }>('/waiver/countersign-all', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
   /** Public: submit a signed tattoo consent waiver (no auth required) */
   submit: async (data: WaiverSubmitPayload): Promise<WaiverResponse> => {
     const res = await fetch(`${API_BASE}/waiver/submit`, {
@@ -2669,6 +2771,8 @@ export const gala = {
   }) =>
     request<GalaChatResponse>('/gala/chat', {
       method: 'POST',
+      // An answer that reads bookings and drafts a reply takes longer than a normal call.
+      timeoutMs: AI_CHAT_TIMEOUT_MS,
       body: JSON.stringify(data),
     }),
   closeSession: (data: {
@@ -2775,7 +2879,25 @@ export interface QuotePublicView {
   selected_duration: number | null
 }
 
+/** The deposit a client owes on their own booking, read from inside the booking's thread. */
+export interface CollectorDepositOffer {
+  state: 'payable' | 'confirmable' | 'paid' | 'expired' | 'unavailable'
+  quote_id: string | null
+  slot: { date: string; time: string; duration_minutes: number } | null
+  deposit_cents: number | null
+  reference_code: string | null
+}
+
 export const quotes = {
+  collectorDeposit: (conversationId: string, bookingId: string) =>
+    request<CollectorDepositOffer>(`/quotes/collector/${conversationId}/${bookingId}/deposit`),
+
+  startCollectorDeposit: (conversationId: string, bookingId: string, quoteId: string, expectedDepositCents: number) =>
+    request<{ checkout_url: string }>(`/quotes/collector/${conversationId}/${bookingId}/deposit`, {
+      method: 'POST',
+      body: JSON.stringify({ quote_id: quoteId, expected_deposit_cents: expectedDepositCents }),
+    }),
+
   /** Artist: create a quote for a booking */
   create: (data: QuoteCreate) =>
     request<QuoteResponse>('/quotes/', {
@@ -2845,6 +2967,8 @@ export interface BookingApproveInput {
   allow_conflict?: boolean
   allow_out_of_bounds?: boolean
   override_reason?: string
+  /** The status the approver saw; the server refuses the approval if it moved on. */
+  expected_status?: 'pending' | 'quoted'
 }
 
 export interface BookingApprovalResult {

@@ -1,3 +1,26 @@
+import type { ConversationMessage } from './api'
+
+/** Display at most one card per booking in a chronological collector transcript. The offer API owns authorization. */
+export function collectorDepositCards(messages: readonly ConversationMessage[]): Map<string, string> {
+  const byBooking = new Map<string, string>()
+  for (const message of messages) {
+    if (message.message_type !== 'booking_approval') continue
+    try {
+      const meta = typeof message.metadata_json === 'string' ? JSON.parse(message.metadata_json) : message.metadata_json
+      if (typeof meta?.booking_id === 'string' && meta.booking_id) byBooking.set(meta.booking_id, message.id)
+    } catch {
+      // Older or malformed message metadata does not describe a deposit card.
+    }
+  }
+  return new Map(Array.from(byBooking, ([bookingId, messageId]) => [messageId, bookingId]))
+}
+
+/** When the request came in, on the reader's own clock. Never an update or appointment time. */
+export function formatBookingReceived(createdAt: string | null | undefined): string {
+  if (!createdAt || !Number.isFinite(Date.parse(createdAt))) return 'Received time unavailable'
+  return `Received ${new Date(createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}`
+}
+
 /** Submitted choices are preferences, never confirmed appointment times. */
 export function requestedBookingSlots(booking: {
   preferred_slots?: Array<{ date: string; time: string }> | null

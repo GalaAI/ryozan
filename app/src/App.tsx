@@ -8,6 +8,7 @@
  * On mount, if a token exists in memory, attempt to restore session via /auth/me.
  */
 
+import { REWARDS_VISIBLE } from './lib/hidden-areas'
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { Suspense, useEffect } from 'react'
 import type { ReactNode } from 'react'
@@ -268,7 +269,7 @@ export default function App() {
           />
 
           {/* Guild: engagement & gamification hub */}
-          <Route path="dashboard/guild" element={<Suspended><GuildPage /></Suspended>} />
+          <Route path="dashboard/guild" element={REWARDS_VISIBLE ? <Suspended><GuildPage /></Suspended> : <Navigate to="/dashboard" replace />} />
 
           {/* Operations pages (accessible from Nexus toolbelt links) */}
           {/* Redirect old booking routes to Huddl with bookings charm */}
@@ -279,9 +280,9 @@ export default function App() {
           {/* Documents now live in the Assets panel on the Nexus dashboard */}
           <Route path="dashboard/huddle/documents" element={<Navigate to="/dashboard?panel=assets" replace />} />
 
-          <Route path="dashboard/quests" element={<Suspended><QuestsPage /></Suspended>} />
+          <Route path="dashboard/quests" element={REWARDS_VISIBLE ? <Suspended><QuestsPage /></Suspended> : <Navigate to="/dashboard" replace />} />
           <Route path="dashboard/vault" element={<RequireRoles roles={['assistant', 'artist', 'admin', 'founder']}><Suspended><VaultPage /></Suspended></RequireRoles>} />
-          <Route path="dashboard/wallet" element={<Suspended><WalletPage /></Suspended>} />
+          <Route path="dashboard/wallet" element={REWARDS_VISIBLE ? <Suspended><WalletPage /></Suspended> : <Navigate to="/dashboard" replace />} />
           <Route path="dashboard/messages" element={<Navigate to="/dashboard/courier" replace />} />
           <Route path="dashboard/profile" element={<Suspended><ProfilePage /></Suspended>} />
           <Route path="dashboard/artist-profile" element={<RequireRoles roles={['artist', 'admin', 'founder']}><Suspended><ArtistProfileEditor /></Suspended></RequireRoles>} />
@@ -298,8 +299,8 @@ export default function App() {
 
           {/* Collector routes */}
           <Route path="dashboard/book" element={<Suspended><BookPage /></Suspended>} />
-          <Route path="dashboard/club" element={<Suspended><ClubPage /></Suspended>} />
-          <Route path="dashboard/loot" element={<Suspended><LootPage /></Suspended>} />
+          <Route path="dashboard/club" element={REWARDS_VISIBLE ? <Suspended><ClubPage /></Suspended> : <Navigate to="/dashboard" replace />} />
+          <Route path="dashboard/loot" element={REWARDS_VISIBLE ? <Suspended><LootPage /></Suspended> : <Navigate to="/dashboard" replace />} />
           <Route path="dashboard/shop" element={<Suspended><ShopPage /></Suspended>} />
           <Route path="dashboard/hustle" element={<RequireRoles roles={['artist', 'admin', 'founder']}><Suspended><HustlePage /></Suspended></RequireRoles>} />
           <Route path="dashboard/flash" element={<RequireRoles roles={['artist', 'admin', 'founder']}><Navigate to="/dashboard/hustle" replace /></RequireRoles>} />

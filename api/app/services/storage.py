@@ -313,6 +313,9 @@ PRIVATE_ID_PREFIXES = ("waivers/", "signatures/")
 # the PDF names (.id/.noid) record only whether the ID image is embedded, privacy comes from the prefix.
 _SCROLL_ID_ROOT = "scrolls/"
 SCROLL_PUBLIC_ROOT = "scrolls-public/"
+# Photos and videos sent in a conversation (courier/threads/<conversation id>/<uploader id>/...). Only the people in
+# that conversation get a short-lived signed link, issued when they read it (app.services.courier_uploads).
+COURIER_PRIVATE_ROOT = "courier/threads/"
 SCROLL_ID_PDF_FILENAME = "artist-scroll.id.pdf"
 SCROLL_NOID_PDF_FILENAME = "artist-scroll.noid.pdf"
 _SCROLL_ID_MARKER = ".id"
@@ -325,10 +328,10 @@ UPLOAD_PROOF_SECONDS = 3600
 
 
 def is_private_id_key(object_key: str) -> bool:
-    """True when an R2 key holds, or may hold, a government ID or a signature and must never be public."""
+    """True when an R2 key holds an ID, a signature or a client's own photo and must never be public."""
     if not object_key or ".." in object_key.split("/"):
         return False
-    return object_key.startswith((*PRIVATE_ID_PREFIXES, _SCROLL_ID_ROOT))
+    return object_key.startswith((*PRIVATE_ID_PREFIXES, _SCROLL_ID_ROOT, COURIER_PRIVATE_ROOT))
 
 
 def public_scroll_prefix(private_prefix: str) -> str:
@@ -714,7 +717,7 @@ def signed_id_fields(data: dict, expires_seconds: int = 300, *, _depth: int = 0)
 # Folders on our bucket that hold one person's records. Waivers (IDs, signatures, packets) have no
 # per-person folder. Signatures, Scrolls and uploaded documents sit under the owner's user id:
 # signatures/<id>/, scrolls/<id>/<submission>/, scrolls/<category>/<id>/, documents/<id>/.
-PRIVATE_PREFIXES = ("waivers/", "signatures/", "scrolls/", "documents/")
+PRIVATE_PREFIXES = ("waivers/", "signatures/", "scrolls/", "documents/", COURIER_PRIVATE_ROOT)
 
 
 class UnauthorizedReferenceError(ValueError):

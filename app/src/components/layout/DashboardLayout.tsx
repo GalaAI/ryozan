@@ -10,6 +10,7 @@
  * The .main-area has margin-left: var(--sidebar-width).
  */
 
+import { REWARDS_VISIBLE } from '../../lib/hidden-areas'
 import { useState, useRef, useEffect, useCallback, lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { ROUTES } from '../../lib/routes'
@@ -273,8 +274,10 @@ function getNavSections(role?: string): NavSection[] {
     return [{ label: null, items: [
       { to: '/dashboard', label: 'Home', icon: icons.dashboard, end: true },
       { to: '/dashboard/book', label: 'Book', icon: icons.book },
-      { to: '/dashboard/club', label: 'Club', icon: icons.club },
-      { to: '/dashboard/loot', label: 'Loot', icon: icons.loot },
+      ...(REWARDS_VISIBLE ? [
+        { to: '/dashboard/club', label: 'Club', icon: icons.club },
+        { to: '/dashboard/loot', label: 'Loot', icon: icons.loot },
+      ] : []),
       { to: '/dashboard/shop', label: 'Shop', icon: icons.shop },
     ]}]
   }
@@ -292,7 +295,7 @@ function getNavSections(role?: string): NavSection[] {
     { to: '/dashboard/huddle', label: 'Huddle', icon: icons.huddle },
     ...(r === 'assistant' ? [] : [{ to: '/dashboard/hustle', label: 'Hustle', icon: icons.flash }]),
     { to: '/dashboard/courier', label: 'Courier', icon: icons.courier },
-    { to: '/dashboard/guild', label: 'Guild', icon: icons.guild },
+    ...(REWARDS_VISIBLE ? [{ to: '/dashboard/guild', label: 'Guild', icon: icons.guild }] : []),
     { to: '/dashboard/vault', label: 'Vault', icon: icons.vault },
     { to: '/dashboard/herald', label: 'Herald', icon: icons.herald },
   ]}, ...modsRail]
@@ -563,7 +566,7 @@ function mobilePortalTabForRoute(pathname: string, role?: string): string | null
   const collector = role === 'collector'
 
   if (pathname.startsWith('/dashboard/courier') || pathname.startsWith('/dashboard/messages')) return 'table'
-  if (pathname.startsWith('/dashboard/guild') || pathname.startsWith('/dashboard/quests') || pathname.startsWith('/dashboard/club') || pathname.startsWith('/dashboard/herald')) return 'club'
+  if (pathname.startsWith('/dashboard/guild') || pathname.startsWith('/dashboard/quests') || pathname.startsWith('/dashboard/club') || pathname.startsWith('/dashboard/herald')) return REWARDS_VISIBLE ? 'club' : collector ? 'home' : 'hub'
   if (pathname.startsWith('/dashboard/profile') || pathname.startsWith('/dashboard/artist-profile')) return collector ? 'you' : 'hub'
   if (pathname.startsWith('/dashboard/shop') || pathname.startsWith('/dashboard/loot')) return collector ? 'wall' : 'hub'
   if (pathname.startsWith('/dashboard/huddle') || pathname.startsWith('/dashboard/bookings') || pathname.startsWith('/dashboard/book')) return collector ? 'home' : 'books'
@@ -594,7 +597,7 @@ function sanitizeNotifUrl(raw: string, title?: string | null): string {
   if (t.includes('artist scroll')) return ROUTES.ARTIST_SCROLL
   if (t.includes('booking')) return ROUTES.BOOKINGS
   if (t.includes('waiver')) return ROUTES.ASSETS
-  if (t.includes('quest')) return ROUTES.QUESTS
+  if (t.includes('quest')) return REWARDS_VISIBLE ? ROUTES.QUESTS : ROUTES.DASHBOARD
   if (t.includes('message') || t.includes('courier')) return ROUTES.COURIER
   if (t.includes('schedule')) return ROUTES.SCHEDULE
   if (t.includes('wallet') || t.includes('payment')) return ROUTES.WALLET
@@ -602,7 +605,7 @@ function sanitizeNotifUrl(raw: string, title?: string | null): string {
   // 2. Path-based fixes for known bad patterns
   if (url.includes('/huddle/bookings') || url.includes('/bookings')) url = ROUTES.BOOKINGS
   else if (url.includes('/codex/waivers') || url.includes('/waivers')) url = ROUTES.ASSETS
-  else if (url.includes('/guild/quests') || url.includes('/quests')) url = ROUTES.QUESTS
+  else if (url.includes('/guild/quests') || url.includes('/quests')) url = REWARDS_VISIBLE ? ROUTES.QUESTS : ROUTES.DASHBOARD
   else if (url.includes('/courier')) url = ROUTES.COURIER
   else if (url.includes('/schedule')) url = ROUTES.SCHEDULE
 
@@ -996,7 +999,7 @@ export default function DashboardLayout() {
           </div>
           <div className="top-actions">
             <NexusSearch />
-            {layoutRole === 'collector' && (
+            {REWARDS_VISIBLE && layoutRole === 'collector' && (
               <div className="topbar-stats">
                 <span className="topbar-stat">
                   <span className="topbar-stat-value">{user?.bttcoin_balance ?? 0}</span>

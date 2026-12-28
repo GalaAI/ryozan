@@ -194,6 +194,8 @@ class BookingApprove(BaseModel):
     allow_conflict: bool = False
     allow_out_of_bounds: bool = False
     override_reason: str | None = Field(None, max_length=500)
+    # The status the approver saw. Another approval that landed first is refused, not quoted over.
+    expected_status: Literal["pending", "quoted"] | None = None
 
 
 class BookingApprovalDefaults(BaseModel):

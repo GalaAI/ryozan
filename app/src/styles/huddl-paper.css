@@ -1,0 +1,83 @@
+/**
+ * Huddl's paper: cream, dark ink, and brick red for every action.
+ *
+ * The @ryozan/ui parts read tokens, so this only re-points them. Same colors as
+ * the booking card in chat (packages/mcp-card-renderer/src/huddl-theme.ts),
+ * with status text a step darker, since it sits on tinted panels here.
+ *
+ * A card belongs to a deck and wears that deck's look wherever it opens, so a
+ * booking card stays on Huddl's paper inside Courier and Home too:
+ * - .huddl-bookings-paper: Huddl's bookings page.
+ * - .huddl-paper: any other booking card, pass or day list.
+ * - [data-ryozan-booking-request]: the shared booking request card.
+ *
+ * Loaded by dashboard.css, and by the desktop portal inside its shadow root.
+ */
+.huddl-bookings-paper,
+.huddl-paper,
+[data-ryozan-booking-request] {
+  color-scheme: light;
+  --bg: var(--cream);
+  --text: #181411;
+  --text-light: #181411;
+  --text-muted: #5c4d44;
+  --text-dim: #5c4d44;
+  --muted: #5c4d44;
+  --accent-cream: #181411;
+  --cream-rgb: 24, 20, 17;
+  --well: var(--cream);
+  --bg-dark: rgba(24, 20, 17, 0.045);
+  --bg-active: var(--brick-red);
+  --panel: rgba(24, 20, 17, 0.035);
+  --panel-raised: rgba(24, 20, 17, 0.035);
+  --panel-hover: rgba(24, 20, 17, 0.07);
+  --panel-border: rgba(var(--brick-red-rgb), 0.36);
+  --border-subtle: rgba(24, 20, 17, 0.22);
+  --border-active: var(--brick-red);
+  --surface-2: rgba(24, 20, 17, 0.035);
+  --line: rgba(24, 20, 17, 0.14);
+  --line-2: rgba(var(--brick-red-rgb), 0.3);
+  --line-live: var(--brick-red);
+  --gold: var(--brick-red);
+  --gold-fill: var(--brick-red);
+  --gold-wash: rgba(var(--brick-red-rgb), 0.06);
+  --pending: color-mix(in srgb, var(--brick-red) 84%, #181411);
+  --danger: color-mix(in srgb, var(--brick-red) 84%, #181411);
+  --alt-pink: color-mix(in srgb, var(--brick-red) 84%, #181411);
+  --ok: #245f30;
+  --alt-spring: #245f30;
+  --sig-live: #17596f;
+  --alt-sky: #17596f;
+  color: var(--text);
+}
+
+/* Chips set their ink inline, so a picked one needs this to stay readable on brick red. */
+:is(.huddl-bookings-paper, .huddl-paper, [data-ryozan-booking-request]) button[aria-pressed="true"] {
+  color: var(--cream) !important;
+}
+
+/* On its own over a dark page a card needs solid paper, and the portal's names for the same colors. */
+.huddl-paper,
+[data-ryozan-booking-request] {
+  --panel: var(--cream);
+  --panel-raised: var(--cream);
+  --bg-surface: var(--cream);
+  --bg-surface-elevated: rgba(24, 20, 17, 0.05);
+  --surface: var(--cream);
+  --ground: var(--cream);
+  --text-secondary: #5c4d44;
+  --bone-white: #181411;
+  --ink: #181411;
+  --ink-dim: #5c4d44;
+  --ink-mute: #5c4d44;
+  --ink-ghost: #5c4d44;
+  --alt-pink: var(--brick-red);
+  --alt-smoke: var(--cream);
+  --accent-coral: var(--brick-red);
+  --sig-ok: #245f30;
+  --sig-err: color-mix(in srgb, var(--brick-red) 84%, #181411);
+  --ag-accent: var(--brick-red);
+  --ag-panel-line: rgba(var(--brick-red-rgb), 0.36);
+  --portal-agent-accent: var(--brick-red);
+  --portal-agent-rgb: var(--brick-red-rgb);
+}

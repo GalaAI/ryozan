@@ -149,7 +149,9 @@ export function PortalShell({
           position: 'relative',
           zIndex: 3,
           flexShrink: 0,
-          padding: '10px 18px 0',
+          // The fixed header is the first thing under the status bar, so it
+          // carries the top safe area; the scroller below it then starts flush.
+          padding: 'calc(env(safe-area-inset-top, 0px) + 10px) 18px 0',
         } : undefined}
         viewportStyle={{
           position: 'relative',
@@ -162,7 +164,12 @@ export function PortalShell({
           gap: '13px',
           // The nav owns flow space below this scroller. Safe-area padding
           // stays inside the painted nav rather than extending page geometry.
-          padding: 'max(0px, env(safe-area-inset-top, 0px)) 18px 24px',
+          // With a fixed header above it the header already owns the top
+          // safe area; without one the page itself runs to the top edge.
+          padding: header
+            ? '0 18px 24px'
+            : 'max(0px, env(safe-area-inset-top, 0px)) 18px 24px',
+          overscrollBehaviorY: 'contain',
         }}
       >
         {children}

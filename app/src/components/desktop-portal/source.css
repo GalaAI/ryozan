@@ -949,12 +949,20 @@ input,textarea,select,button{max-width:100%;font:inherit}
 /* Keep navigation's intrinsic width from covering the banner's right trim. */
 .bt-rail-panel{min-width:0}
 /* The roster is the sole agent selector; cards replace its detail region. */
-[data-founder-board]{grid-template-columns:minmax(0,1fr)!important;height:100%!important;grid-template-rows:auto minmax(0,1fr);overflow:hidden!important}
-[data-founder-board] > div:first-of-type{height:auto!important;overflow:visible!important}
+[data-founder-board]{grid-template-columns:minmax(0,1fr)!important;height:100%!important;min-height:0!important;grid-template-rows:minmax(0,1fr);align-items:stretch!important;overflow:hidden!important}
+[data-founder-board]:has([data-orchestra-roster]){grid-template-rows:auto auto!important;align-items:start!important;overflow-y:auto!important;overscroll-behavior:contain}
+[data-founder-board] > div:has([data-orchestra-roster]){height:auto!important;overflow:visible!important}
 [data-founder-board] [data-orchestra-roster]{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-founder-board] [data-orchestra-roster] button > span > strong{display:block;line-height:1.2}
 [data-founder-board] [data-orchestra-roster] button > span > small{margin-top:2px;line-height:1.2}
-[data-founder-board] [data-founder-workspace]{overflow:auto!important;min-height:0}
+[data-founder-board] > [data-founder-workspace]{height:100%;max-height:100%;min-height:0!important;overflow-y:auto!important;overflow-x:hidden;overscroll-behavior:contain}
+[data-founder-board]:has([data-orchestra-roster]) > [data-founder-workspace]{height:auto;max-height:none;overflow:visible!important}
+[data-tablet-portrait] [data-founder-board]:has([data-orchestra-roster]){height:auto!important;overflow:visible!important}
+[data-tablet-portrait] [data-founder-board] > [data-founder-workspace]{height:auto;max-height:none;overflow:visible!important}
+[data-desktop-page],[data-founder-board],[data-founder-workspace],[data-action-workspace],[data-workflow-card],[data-courier-workspace],[data-booky-workspace],[data-studio-workspace],[data-home-workspace]{scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+[data-desktop-page]::-webkit-scrollbar,[data-founder-board]::-webkit-scrollbar,[data-founder-workspace]::-webkit-scrollbar,[data-action-workspace]::-webkit-scrollbar,[data-workflow-card]::-webkit-scrollbar,[data-courier-workspace] ::-webkit-scrollbar,[data-booky-workspace] ::-webkit-scrollbar,[data-studio-workspace] ::-webkit-scrollbar,[data-home-workspace] ::-webkit-scrollbar{width:.375rem;height:.375rem}
+[data-desktop-page]::-webkit-scrollbar-thumb,[data-founder-board]::-webkit-scrollbar-thumb,[data-founder-workspace]::-webkit-scrollbar-thumb,[data-action-workspace]::-webkit-scrollbar-thumb,[data-workflow-card]::-webkit-scrollbar-thumb,[data-courier-workspace] ::-webkit-scrollbar-thumb,[data-booky-workspace] ::-webkit-scrollbar-thumb,[data-studio-workspace] ::-webkit-scrollbar-thumb,[data-home-workspace] ::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:var(--radius-pill,99rem)}
+[data-desktop-page]::-webkit-scrollbar-thumb:hover,[data-founder-board]::-webkit-scrollbar-thumb:hover,[data-founder-workspace]::-webkit-scrollbar-thumb:hover,[data-action-workspace]::-webkit-scrollbar-thumb:hover,[data-workflow-card]::-webkit-scrollbar-thumb:hover,[data-courier-workspace] ::-webkit-scrollbar-thumb:hover,[data-booky-workspace] ::-webkit-scrollbar-thumb:hover,[data-studio-workspace] ::-webkit-scrollbar-thumb:hover,[data-home-workspace] ::-webkit-scrollbar-thumb:hover{background:var(--ink-mute)}
 [data-card-workshop] dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2,.5rem)}
 [data-card-workshop] dl > div{display:flex;justify-content:space-between;gap:var(--space-2,.5rem);border-bottom:1px solid var(--line)}
 [data-card-workshop] dd{margin:0;color:var(--gold)}

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { color, font, radius, shadow } from '../tokens';
 
-export interface TopBarProps extends React.HTMLAttributes<HTMLElement> {
+export interface TopBarProps extends Omit<React.HTMLAttributes<HTMLElement>, 'title'> {
   title: React.ReactNode;
   /** Left of the actions — e.g. the exit-preview pill. */
   notice?: React.ReactNode;

@@ -2,11 +2,11 @@
  * WebsitePage: the owner builds the studio's website at /dashboard/website.
  *
  * The screen itself is SiteBuilder in @ryozan/ui. This page loads the draft, keeps every change (visitors see
- * nothing new until Publish), and stores pictures. Server contract: api/app/api/v1/endpoints/studio.py.
+ * nothing new until Publish), stores pictures, and passes what the owner says to Gala, who answers with a changed draft. Server contract: api/app/api/v1/endpoints/studio.py.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { SiteBuilder, siteGaps, startingSite, type SiteData } from '@ryozan/ui'
+import { carryChange, SiteBuilder, siteGaps, startingSite, type SiteAgentTurn, type SiteData } from '@ryozan/ui'
 import { useSiteContent } from '../../hooks/useSiteContent'
 import { refreshStudioSettings, useStudioSettings } from '../../hooks/useStudioSettings'
 import { studio } from '../../lib/api'
@@ -27,6 +27,12 @@ export default function WebsitePage() {
   const [saving, setSaving] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [problem, setProblem] = useState('')
+  const [agentReady, setAgentReady] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [turns, setTurns] = useState<SiteAgentTurn[]>([])
+  // The page before and after each change Gala made, for its Undo.
+  const steps = useRef(new Map<string, { before: SiteData; after: SiteData }>())
+  const newest = useRef<SiteData | null>(null)
   // The newest site not yet saved. Saves run one at a time, so an older one can never land last.
   const unsaved = useRef<SiteData | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -40,9 +46,12 @@ export default function WebsitePage() {
       if (!active) return
       setLive(answer.is_live)
       setChanged(answer.has_changes || !answer.is_live)
-      setSite(answer.draft ?? startingSite(siteShop(settings), {
+      setAgentReady(answer.agent_ready)
+      const first = answer.draft ?? startingSite(siteShop(settings), {
         hero: settings.site.hero_image_url, gallery: settings.site.gallery_image_urls,
-      }))
+      })
+      newest.current = first
+      setSite(first)
     }).catch((error: unknown) => { if (active) setProblem(reason(error, 'Your website did not load. Try again.')) })
     return () => { active = false }
   }, [loaded, settings, site])
@@ -73,11 +82,47 @@ export default function WebsitePage() {
   }, [])
 
   const change = (next: SiteData) => {
+    newest.current = next
     setSite(next)
     setChanged(true)
     unsaved.current = next
     clearTimeout(timer.current)
     timer.current = setTimeout(() => void save(), SAVE_AFTER_MS)
+  }
+
+  const ask = async (message: string, about: { page: string; part: string | null; photos: string[] }) => {
+    const sent = newest.current
+    if (!sent || asking) return
+    const history = turns.filter((turn, i) => !turn.failed && !turns[i + 1]?.failed).slice(-20).map((turn) => ({
+      role: turn.from === 'you' ? 'user' as const : 'assistant' as const,
+      text: `${turn.text.slice(0, 3900)}${turn.undone ? ' (The owner undid this change.)' : ''}`,
+    }))
+    const id = crypto.randomUUID()
+    setTurns((all) => [...all, { id: `${id}-you`, from: 'you', text: message }])
+    setAsking(true)
+    try {
+      const answer = await studio.askForSiteChange({ message, site: sent, history, ...about })
+      if (answer.site) {
+        // Typing by hand goes on while Gala works, so her change lands on the page as it is now.
+        const before = newest.current ?? sent
+        const after = carryChange(before, sent, answer.site)
+        steps.current.set(id, { before, after })
+        change(after)
+      }
+      setTurns((all) => [...all, { id, from: 'gala', text: answer.say, changes: answer.changes }])
+    } catch (error: unknown) {
+      setTurns((all) => [...all, { id, from: 'gala', failed: true, text: reason(error, 'I did not get that. Your website has not changed. Try again.') }])
+    } finally {
+      setAsking(false)
+    }
+  }
+
+  const undo = (id: string) => {
+    const step = steps.current.get(id)
+    if (!step || !newest.current) return
+    steps.current.delete(id)
+    change(carryChange(newest.current, step.after, step.before))
+    setTurns((all) => all.map((turn) => (turn.id === id ? { ...turn, undone: true } : turn)))
   }
 
   // Closing the tab with work still unsaved asks first; leaving inside the app saves it.
@@ -135,6 +180,7 @@ export default function WebsitePage() {
         canPublish={changed}
         gaps={siteGaps(site, shop)}
         liveHref={live ? '/' : undefined}
+        agent={{ ready: agentReady, working: asking, turns, onAsk: (message, about) => void ask(message, about), onUndo: undo }}
       />
     </div>
   )

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { color, font, radius } from '../tokens';
 
-export interface QuickTileProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface QuickTileProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'value'> {
   label: React.ReactNode;
   /** Big display value ("Day 3"). */
   value: React.ReactNode;

@@ -1,3 +1,5 @@
+@import "./huddl-paper.css";
+
 /**
  * dashboard.css: Styles for all dashboard panels and components.
  *
@@ -1481,7 +1483,6 @@ a.sidebar-item {
   color: var(--text-muted);
 }
 
-
 /* ── Documents ─────────────────────────────── */
 
 /* Tabs row */
@@ -1753,7 +1754,6 @@ a.sidebar-item {
   color: var(--muted);
   margin: 0;
 }
-
 
 /* Hide topbar + sidebar + hotbar when any modal overlay is active */
 body:has(.doc-modal-overlay),
@@ -2057,67 +2057,7 @@ body:has(.modal-overlay) {
   border-color: var(--gold);
 }
 
-/* ── Signature Pad ─────────────────────────────── */
-.sig-pad-zone {
-  border: 1px dashed var(--panel-border);
-  border-radius: 10px;
-  padding: 0.5rem;
-  background: rgba(0, 0, 0, 0.3);
-  position: relative;
-  transition: border-color 0.25s;
-}
-.sig-pad-zone:hover,
-.sig-pad-zone.has-sig {
-  border-color: var(--border-active);
-}
-.sig-canvas {
-  width: 100%;
-  height: 120px;
-  display: block;
-  border-radius: 6px;
-  cursor: crosshair;
-  touch-action: none;
-}
-.sig-placeholder {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -60%);
-  font-family: var(--font-btn);
-  font-size: 0.7rem;
-  color: var(--muted);
-  opacity: 0.4;
-  pointer-events: none;
-  letter-spacing: 0.03em;
-}
-.sig-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 0.35rem;
-  padding: 0 0.25rem;
-}
-.sig-clear-btn {
-  background: transparent;
-  border: 1px solid var(--panel-border);
-  color: var(--muted);
-  padding: 0.2rem 0.6rem;
-  border-radius: 5px;
-  font-family: var(--font-btn);
-  font-size: 0.65rem;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.sig-clear-btn:hover {
-  border-color: var(--gold);
-  color: var(--gold);
-}
-.sig-confirmed {
-  font-family: var(--font-btn);
-  font-size: 0.65rem;
-  color: var(--gold);
-  opacity: 0.8;
-}
+/* Signature Pad styles live in signature-pad.css (imported by SignaturePad). */
 
 .doc-form-actions {
   display: flex;
@@ -2212,7 +2152,6 @@ body:has(.modal-overlay) {
     white-space: nowrap;
   }
 
-
   .doc-filters { padding: 0.5rem 0.75rem; }
 
   .doc-instances-list {
@@ -2261,7 +2200,6 @@ body:has(.modal-overlay) {
     margin: 0.5rem 0.75rem;
   }
 }
-
 
 /* ── Portfolio Gallery ────────────────────────────── */
 
@@ -2323,7 +2261,6 @@ body:has(.modal-overlay) {
   border-color: var(--gold-vibrant);
   color: var(--gold-vibrant);
 }
-
 
 /* ── Photo ID Upload Spinner ─────────────────── */
 .id-upload-spinner {
@@ -2461,7 +2398,6 @@ body:has(.modal-overlay) {
   opacity: 0.9;
 }
 
-
 /* ── Workspace Banner ────────────────────────── */
 
 .workspace-banner {
@@ -2512,7 +2448,6 @@ body:has(.modal-overlay) {
   color: var(--text);
   background: var(--bg-surface-elevated);
 }
-
 
 /* ── Document Search Bar ─────────────────────── */
 
@@ -2571,7 +2506,6 @@ body:has(.modal-overlay) {
   color: var(--text);
 }
 
-
 /* ── Document Empty States ───────────────────── */
 
 .doc-empty-state {
@@ -2607,7 +2541,6 @@ body:has(.modal-overlay) {
   line-height: 1.5;
 }
 
-
 /* ── Document Detail Actions (Tracking Modal) ── */
 
 .doc-detail-actions {
@@ -2620,7 +2553,6 @@ body:has(.modal-overlay) {
 .doc-detail-actions .btn {
   flex: 1;
 }
-
 
 /* ── Waiver Viewer (Dashboard) ───────────────── */
 
@@ -2924,7 +2856,6 @@ body:has(.modal-overlay) {
   cursor: not-allowed;
 }
 
-
 /* Notes textarea */
 .waiver-notes {
   width: 100%;
@@ -3003,7 +2934,6 @@ body:has(.modal-overlay) {
 
 /* ── Badge dropdown wrapper ──────────────────── */
 .topbar-user-badge-wrap { position: relative; }
-
 
 /* ═══════════════════════════════════════════════
    PUBLIC FORM PAGE (magic link, /form/:token)
@@ -6023,6 +5953,11 @@ body:has(.bkm-lightbox) .hotbar {
   flex-wrap: wrap;
 }
 
+/* Huddl Bookings: inquiries use the shared @ryozan/ui request card (same as Courier and AInbox). */
+.bkm-inquiry-card {
+  margin-bottom: 0.75rem;
+}
+
 .bkm-slot-confirm-row .bkm-slot-selected-chip {
   margin-top: 0;
 }
@@ -8712,20 +8647,24 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
   display: grid;
   gap: 0.75rem;
 }
-.hustle-lane-grid div {
+.hustle-lane-grid > div {
   display: grid;
+  align-content: start;
   gap: 0.25rem;
   padding: 0.75rem;
   border: 1px solid rgba(196, 166, 106, 0.16);
   border-radius: 8px;
   background: rgba(0,0,0,0.16);
 }
-.hustle-lane-grid strong {
+.hustle-lane-grid > div > .hustle-status-badge {
+  justify-self: start;
+}
+.hustle-lane-grid > div > strong {
   color: var(--text);
   font-size: 0.76rem;
   font-weight: 850;
 }
-.hustle-lane-grid span {
+.hustle-lane-grid > div > span {
   color: var(--text-muted);
   font-size: 0.66rem;
   line-height: 1.38;
@@ -10933,6 +10872,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
 }
 
 .rolodex-shell {
+  background: var(--cream);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -10950,7 +10890,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
   padding: 16px;
   border: 1px solid var(--panel-border);
   border-radius: 8px;
-  background: #151513;
+  background: var(--panel);
   flex-shrink: 0;
 }
 
@@ -10968,7 +10908,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
 .rolodex-hero h1,
 .rolodex-profile h2 {
   margin: 0;
-  color: #e8dfc8;
+  color: var(--text);
   font-family: var(--font-title, 'Inter', sans-serif);
   font-weight: 900;
   letter-spacing: 0;
@@ -11005,7 +10945,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
 .rolodex-ai {
   border: 1px solid var(--panel-border);
   border-radius: 8px;
-  background: #121211;
+  background: var(--panel);
 }
 
 .rolodex-metrics div {
@@ -11027,7 +10967,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
 .rolodex-metrics strong {
   display: block;
   margin-top: 4px;
-  color: #e8dfc8;
+  color: var(--text);
   font-size: 1.45rem;
   line-height: 1;
 }
@@ -11048,7 +10988,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
   padding: 0 12px;
   border: 1px solid var(--panel-border);
   border-radius: 8px;
-  background: rgba(255, 248, 236, 0.04);
+  background: rgba(var(--cream-rgb), 0.04);
   color: var(--text-muted);
 }
 
@@ -11081,7 +11021,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
   padding: 0 12px;
   border: 1px solid var(--panel-border);
   border-radius: 999px;
-  background: rgba(255, 248, 236, 0.035);
+  background: rgba(var(--cream-rgb), 0.035);
   color: var(--muted);
   font-family: var(--font-body);
   font-size: 0.76rem;
@@ -11113,7 +11053,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
   overflow-y: auto;
   border: 1px solid var(--panel-border);
   border-radius: 8px;
-  background: #101110;
+  background: var(--panel);
 }
 
 .rolodex-contact {
@@ -11125,7 +11065,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
   min-height: 58px;
   padding: 9px 10px;
   border: 0;
-  border-bottom: 1px solid rgba(255, 248, 236, 0.06);
+  border-bottom: 1px solid rgba(var(--cream-rgb), 0.06);
   background: transparent;
   color: var(--text);
   text-align: left;
@@ -11134,7 +11074,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
 
 .rolodex-contact:hover,
 .rolodex-contact.selected {
-  background: rgba(166, 125, 67, 0.1);
+  background: rgba(var(--brick-red-rgb), 0.1);
 }
 
 .rolodex-avatar {
@@ -11164,7 +11104,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
 .rolodex-field-grid strong,
 .rolodex-product-row strong {
   display: block;
-  color: #e8dfc8;
+  color: var(--text);
   font-size: 0.86rem;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -11225,9 +11165,9 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
 .rolodex-field-grid div {
   min-width: 0;
   padding: 10px;
-  border: 1px solid rgba(166, 125, 67, 0.16);
+  border: 1px solid rgba(var(--brick-red-rgb), 0.16);
   border-radius: 8px;
-  background: rgba(255, 248, 236, 0.03);
+  background: rgba(var(--cream-rgb), 0.03);
 }
 
 .rolodex-field-grid strong {
@@ -11257,7 +11197,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
 .rolodex-product-row,
 .rolodex-ai-list span {
   padding: 9px 0;
-  border-bottom: 1px solid rgba(255, 248, 236, 0.06);
+  border-bottom: 1px solid rgba(var(--cream-rgb), 0.06);
 }
 
 .rolodex-ai-list {
@@ -11265,7 +11205,7 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
 }
 
 .rolodex-ai-list span {
-  color: #d4c9b5;
+  color: var(--text-muted);
   font-size: 0.78rem;
   line-height: 1.45;
 }
@@ -11274,7 +11214,13 @@ body:has(.gala-panel:not(.gala-collapsed)) .nexus-terminal .nexus-toolbar {
   flex: 1;
   border: 1px solid var(--panel-border);
   border-radius: 8px;
-  background: #121211;
+  background: var(--panel);
+}
+
+.rolodex-shell .btn-outline {
+  border-color: rgba(var(--brick-red-rgb), 0.42);
+  background: transparent;
+  color: var(--brick-red);
 }
 
 @media (max-width: 1100px) {
@@ -16886,43 +16832,44 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
    POS Modal
    ═══════════════════════════════════════════════════════ */
 
-.pos-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-4);
-}
-
-.pos-modal {
-  background: var(--bg);
-  border: 1px solid var(--panel-border);
-  border-radius: 16px;
-  width: 100%;
-  max-width: 440px;
-  max-height: 90vh;
-  overflow-y: auto;
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.4);
-}
-
 /* Embedded mode: POS rendered inline as a charm panel inside the Nexus canvas */
-.pos-modal-embedded {
-  width: 100%;
-  max-width: none;
-  max-height: none;
-  height: 100%;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+
+/* ── Numpad full-flow styles (charm-canvas sized) ── */
+
+/* ── Source step (pick payment method or known client source) ── */
+
+/* ── Method step ── */
+
+/* ── Cash confirm screen ── */
+
+/* Mode Select */
+
+/* Booking List */
+
+/* Amount Form */
+
+/* Hide number input arrows */
+
+/* QR Code Display */
+
+/* Confirmed */
+
+/* ═══════════════════════════════════════════════════
+ *  SPLIT TERMINAL LAYOUT (Canvas + Gala)
+ * ═══════════════════════════════════════════════════ */
+
+.dash-content.nexus-terminal {
+  padding: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  flex: 0 0 auto;
+  height: calc(100vh - var(--topbar-height, 56px));
+  max-height: calc(100vh - var(--topbar-height, 56px));
+  min-height: 0;
 }
-.pos-modal-embedded .pos-body {
+
+.nexus-canvas {
   flex: 1;
   overflow-y: auto;
 }
@@ -18587,6 +18534,17 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
   z-index: var(--z-overlay);
 }
 
+/* Desktop portal hosting a dashboard page: agent-assist opens Gala as a drawer over the portal,
+   since the portal fills the viewport and leaves no column for the docked panel. */
+[data-native-desktop-layout] .gala-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: calc(var(--z-overlay) + 1);
+}
+[data-native-desktop-layout] .gala-drawer-overlay.active { display: block; }
+
 @media (max-width: 899px) {
   .dash-content.nexus-terminal { flex-direction: column; }
 
@@ -19324,11 +19282,6 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
 }
 
 /* Legacy hub-pos-widget and hub-pos-header removed - merged into hub-finance-widget */
-
-.hub-finance-widget .pos-mode-btn svg {
-  stroke: var(--gold);
-  flex-shrink: 0;
-}
 
 /* ── Calendar UWC Card ── */
 
@@ -20214,7 +20167,6 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
 }
 @keyframes ib-spin { to { transform: rotate(360deg); } }
 
-
 /* ── Intel Panel (nx-*): unified block ── */
 
 .nx-intel-block {
@@ -20860,7 +20812,6 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
   opacity: 0.1;
   cursor: not-allowed;
 }
-
 
 /* Loading skeleton */
 .hub-skeleton {
@@ -21714,7 +21665,6 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
   flex-shrink: 0;
 }
 
-
 /* ═══════════════════════════════════════════════════════════
    MOBILE OPTIMIZATION
    Comprehensive responsive rules for phones (375-428px)
@@ -21812,13 +21762,6 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
   }
 
   /* POS modal: full width */
-  .pos-overlay {
-    padding: var(--space-2);
-  }
-  .pos-modal {
-    max-width: 100%;
-    border-radius: 12px;
-  }
 
   /* Tab text: slightly smaller */
   .doc-tab {
@@ -22469,8 +22412,10 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
 }
 
 /* 3. Forms: 44px touch targets + prevent iOS zoom */
+/* Range sliders are left out: a 44px-tall styled range turns its whole box
+   into the track, so the visible line disappears and only the thumb shows. */
 @media (max-width: 768px) {
-  input:not([type="checkbox"]):not([type="radio"]),
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   textarea,
   select,
   .profile-input input,
@@ -24025,7 +23970,6 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
   align-self: stretch;
 }
 
-
 /* ── Inbox Badge ───────────────────────────────────── */
 
 .cp-inbox-badge {
@@ -24737,7 +24681,6 @@ body:has(.gala-panel:not(.gala-collapsed)) .courier-input-stack {
     width: 100%;
   }
 }
-
 
 /* ═══════════════════════════════════════════════
    Assets Panel
@@ -28807,6 +28750,14 @@ body:has(.ryozan-mobile-portal-home) > nav[aria-label="Portal navigation"] {
 .ryozan-portal-page {
   width: 100%;
   min-height: 0;
+  /* The page is the only flex item in the portal scroller. Letting it shrink
+     squeezes its box to the scroller's height while the content overflows,
+     so the scroller's bottom clearance lands mid-page and the last row of a
+     long page (Hub's View live page and Options) ends flush on the nav under
+     the agent mark. Keep the page at its content height so the shared
+     clearance contract above sits after the real end of the page. The
+     courier thread keeps its own fill rule below. */
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 13px;
@@ -29169,12 +29120,6 @@ button.ryozan-portal-empty {
   background: transparent;
 }
 
-/* The fixed Courier rail already owns the display's top safe area. Do not
-   repeat that inset between its command bar and the first message thread. */
-.ryozan-portal-scroll-stage:has(.ryozan-courier-commandbar) .ryozan-portal-scroll {
-  padding-top: 0 !important;
-}
-
 .ryozan-courier-commandbar > label {
   min-width: 0;
   min-height: 44px;
@@ -29392,11 +29337,10 @@ button.ryozan-portal-empty {
   }
 }
 
-/* Collector Courier thread ---------------------------------------------------
-   A client opening a thread gets a real messages screen on the tab, not the
-   Pulse agent panel. The screen owns the whole stage: the transcript scrolls
-   inside it and the composer stays put, so the reply field never scrolls away
-   mid-sentence. Staff are untouched and keep the panel. */
+/* Courier thread -------------------------------------------------------------
+   Clients and staff share this messages screen. It owns the whole stage: the
+   transcript scrolls inside it and the composer stays put, so the reply field
+   never scrolls away mid-sentence. */
 
 .ryozan-mobile-portal-home.has-courier-thread .ryozan-portal-scroll {
   /* The shell reserves bottom room for the floating agent mark. That mark is
@@ -29537,7 +29481,7 @@ button.ryozan-portal-empty {
 .ryozan-collector-thread__composer textarea:focus-visible { border-color: rgba(183, 149, 232, 0.5); }
 .ryozan-collector-thread__composer textarea:disabled { opacity: 0.5; }
 
-.ryozan-collector-thread__composer button {
+.ryozan-collector-thread__composer button[type='submit'] {
   flex-shrink: 0;
   min-height: 44px;
   padding: 0 18px;
@@ -29555,7 +29499,7 @@ button.ryozan-portal-empty {
   transition: opacity 180ms ease, box-shadow 180ms ease;
 }
 
-.ryozan-collector-thread__composer button:disabled {
+.ryozan-collector-thread__composer button[type='submit']:disabled {
   box-shadow: none;
   opacity: 0.45;
   cursor: default;
@@ -29565,6 +29509,7 @@ button.ryozan-portal-empty {
   .ryozan-collector-thread__composer button { transition: none; }
 }
 
+/* Photos and videos picked but not sent yet, in a row above the reply. */
 .ryozan-collector-thread__error {
   margin: 0;
   color: var(--accent-coral);
@@ -29594,7 +29539,13 @@ button.ryozan-portal-empty {
   cursor: pointer;
 }
 
-.ryozan-collector-thread-bar > span {
+/* Beside a conversation the mark sits still. */
+.ryozan-collector-thread-bar .ryozan-mercury-mark {
+  color: #c8b2f0;
+  animation: none;
+}
+
+.ryozan-collector-thread-bar__title {
   flex: 1;
   min-width: 0;
   display: grid;
@@ -29850,21 +29801,59 @@ button.ryozan-portal-empty {
   cursor: pointer;
 }
 
+/* Thread pages (Ryozan-068). Every AgentChatSheet thread opens as a page, so
+   the thread is the container. A card that is the whole surface (the
+   compose and Rolodex cards, deposit activity) draws no frame of
+   its own and no inner scroller; the thread scrolls once. Objects that are
+   cards on purpose (Action cards, receipts, passes) keep their faces. */
+
+.ryozan-agent-chat-sheet--page .ryozan-mercury-action-card {
+  padding: 2px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ryozan-agent-chat-sheet--page .ryozan-mercury-contact-list {
+  max-height: none;
+  overflow: visible;
+}
+
+.ryozan-agent-chat-sheet--page .artist-deposit-activity--workflow {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Codex fills the surface it opens in (the Hub page or the workflow panel
+   thread). It draws no box of its own: the panel is already the container,
+   and a second rounded frame inside it read as a nested card. */
 .ryozan-mobile-codex {
   min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: rgba(10, 10, 9, 0.72);
-  overflow: hidden;
 }
 
 .ryozan-mobile-codex > div {
-  padding: 12px 10px 24px !important;
+  padding: 0 0 24px !important;
 }
 
 .ryozan-mobile-codex .scroll-subtabs {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 12px;
+  scroll-snap-type: x proximity;
   scrollbar-width: none;
+  /* Tabs that run past the edge fade out instead of being cut mid-word. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, black 12px, black calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, black 12px, black calc(100% - 18px), transparent 100%);
+  padding-inline: 2px 14px;
+}
+
+.ryozan-mobile-codex .scroll-subtab {
+  min-height: 40px;
+  scroll-snap-align: start;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .ryozan-mobile-codex .scroll-subtabs::-webkit-scrollbar {
@@ -29906,11 +29895,11 @@ button.ryozan-portal-empty {
 }
 
 .ryozan-hub-workflow-codex .scroll-tile-actions {
-  min-height: 30px;
+  min-height: 38px;
 }
 
 .ryozan-hub-workflow-codex .scroll-tile-action-btn {
-  min-height: 30px;
+  min-height: 38px;
   padding: 4px 0;
 }
 
@@ -30230,6 +30219,11 @@ button.ryozan-portal-empty {
 
 .ryozan-hub-workflow-codex > div {
   padding-bottom: 12px !important;
+}
+
+.ryozan-hub-workflow-codex .scroll-tile-action-btn {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .ryozan-hub-workflow-steps {
@@ -30880,30 +30874,9 @@ button.ryozan-portal-empty {
   line-height: 1;
 }
 
-.ryozan-pulse-thread-loading, .ryozan-mercury-thread-loading {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 28px;
-  padding: 0 4px;
-  color: rgba(228, 218, 194, .52);
-}
-
-.ryozan-pulse-thread-loading, .ryozan-mercury-thread-loading .ryozan-pulse-mark, .ryozan-mercury-mark {
+.ryozan-mercury-mark {
   flex: 0 0 auto;
   animation: ryozan-pulse-action-spin 1.65s cubic-bezier(.65, 0, .35, 1) infinite;
-}
-
-.ryozan-pulse-thread-loading, .ryozan-mercury-thread-loading em {
-  max-width: min(72vw, 320px);
-  overflow: hidden;
-  font-family: var(--font-body);
-  font-size: 12px;
-  font-style: italic;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  animation: ryozan-pulse-action-breathe 1.65s ease-in-out infinite;
 }
 
 @keyframes ryozan-pulse-action-spin {
@@ -30918,8 +30891,7 @@ button.ryozan-portal-empty {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ryozan-pulse-thread-loading, .ryozan-mercury-thread-loading .ryozan-pulse-mark, .ryozan-mercury-mark,
-  .ryozan-pulse-thread-loading, .ryozan-mercury-thread-loading em { animation: none; }
+  .ryozan-mercury-mark { animation: none; }
 }
 
 .ryozan-hub-profile-actions {
@@ -31012,65 +30984,6 @@ button.ryozan-portal-empty {
 
 .ryozan-pos-connections-entry > b {
   flex-shrink: 0;
-}
-
-.ryozan-hub-workflow-card--pos .pos-modal-embedded {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.ryozan-hub-workflow-card--pos .pos-header {
-  min-height: 46px;
-  margin-top: 2px;
-  padding: 9px 14px;
-}
-
-.ryozan-hub-workflow-card--pos .pos-body {
-  height: 355px;
-  margin-top: 10px;
-  padding: 10px 14px 12px;
-}
-
-.ryozan-hub-workflow-card--pos .pos-numpad-wrap {
-  gap: 7px;
-  max-width: none;
-  padding: 0;
-}
-
-.ryozan-hub-workflow-card--pos .pos-numpad-display {
-  min-height: 70px;
-  padding: 8px 12px;
-}
-
-.ryozan-hub-workflow-card--pos .pos-numpad-dollar {
-  font-size: 1.35rem;
-}
-
-.ryozan-hub-workflow-card--pos .pos-numpad-value {
-  min-width: 120px;
-  font-size: 2.25rem;
-}
-
-.ryozan-hub-workflow-card--pos .pos-numpad-grid {
-  gap: 6px;
-}
-
-.ryozan-hub-workflow-card--pos .pos-numpad-key {
-  height: 46px;
-  border-radius: 9px;
-  font-size: 1.15rem;
-}
-
-.ryozan-hub-workflow-card--pos .pos-numpad-actions {
-  margin-top: 1px;
-}
-
-.ryozan-hub-workflow-card--pos .pos-numpad-clear,
-.ryozan-hub-workflow-card--pos .pos-numpad-continue {
-  min-height: 40px;
-  padding: 7px 10px;
 }
 
 /* Keep the collapsed rail intact when Membership or Herald consumes the
