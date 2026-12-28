@@ -628,7 +628,7 @@ class Settings(BaseSettings):
     # API public base URL (for verification links, webhooks, etc.). Local default.
     API_PUBLIC_BASE_URL: str = "http://localhost:18810"
 
-    # Where client email loads its brand images (tiger-mark.png, starseed-tile.png).
+    # Where client email loads its brand images (starseed-tile.png).
     # Blank serves the copies shipped in app/public/email from FRONTEND_URL.
     EMAIL_ASSET_BASE_URL: str = ""
 

@@ -16,7 +16,7 @@ os.environ["ENABLE_API_DOCS"] = "false"
 os.environ["ENABLE_CONFIG_HEALTH"] = "false"
 
 from app.api.v1.endpoints import documents, waiver  # noqa: E402
-from app.services.email_foundry import STARSEED_TILE_URL, TIGER_MARK_URL  # noqa: E402
+from app.services.email_foundry import STARSEED_TILE_URL  # noqa: E402
 from app.services.email_foundry_waiver import (  # noqa: E402
     render_aftercare_instructions,
     render_checkin_code,
@@ -24,7 +24,6 @@ from app.services.email_foundry_waiver import (  # noqa: E402
 )
 
 STARSEED = STARSEED_TILE_URL
-TIGER = TIGER_MARK_URL
 PILL = "background-color:#d38a68;border-radius:99px"
 
 
@@ -86,7 +85,7 @@ class RendererTests(unittest.TestCase):
     def test_checkin_code(self) -> None:
         email = render_checkin_code(code="042917")
         self.assertEqual(email.slug, "checkin_code")
-        self.assertIn(TIGER, email.html_body)
+        self.assertNotIn("tiger-mark", email.html_body)
         self.assertIn("042917", email.html_body)
         self.assertIn("042917", email.subject)
         self.assertIn("Expires in 10 minutes", email.html_body)
