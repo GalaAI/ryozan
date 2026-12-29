@@ -128,11 +128,11 @@ export function SessionPass({
     >
       {railVariant === 'date' && date ? <DateRail date={date} /> : <StubRail brand={brand} />}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', padding: isStub ? '16px 0 0 14px' : 'var(--space-4) var(--space-5)' }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 'var(--space-2)' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '2px var(--space-2)' }}>
           <span style={{ fontFamily: font.btn, fontSize: 'var(--text-xs)', fontWeight: 700, letterSpacing: '0.22em', textTransform: 'uppercase', color: color.textSecondary }}>
             {eyebrow}
           </span>
-          {status ? <StatusText tone={statusTone}>{status}</StatusText> : null}
+          {status ? <StatusText tone={statusTone} wrap>{status}</StatusText> : null}
         </div>
         <span style={{ marginTop: 'var(--space-2)', fontFamily: font.display, fontWeight: 800, fontSize: 'var(--text-xl)', lineHeight: 1.04, textTransform: 'uppercase', color: color.text }}>
           {titleTop}

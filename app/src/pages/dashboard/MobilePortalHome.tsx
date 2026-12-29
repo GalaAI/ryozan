@@ -1327,7 +1327,7 @@ function CourierCommandbar({ query, onQueryChange, onOpenRolodex, onCompose, act
     <div data-portal-enter className="ryozan-courier-commandbar">
       <label>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></svg>
-        <input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Search Courier" aria-label="Search Courier threads" />
+        <input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder="Search messages" aria-label="Search messages" />
         {query ? <button type="button" onClick={() => onQueryChange('')} aria-label="Clear search">×</button> : null}
       </label>
       <IconButton className="ryozan-courier-commandbar__action" label={actionsAvailable ? 'Open Rolodex' : 'Contact discovery unavailable for assistants'} onClick={onOpenRolodex} disabled={!actionsAvailable} style={!actionsAvailable ? { cursor: 'not-allowed', opacity: .45 } : undefined}>
@@ -1370,7 +1370,7 @@ function InboxPage({ conversations, state, query, onOpenConversation, onDeleteCo
   return (
     <>
       {state === 'loading' ? <PortalContentSkeleton variant="thread" rows={6} label="Loading live conversations" /> : null}
-      {state === 'failed' ? <div data-portal-enter className="ryozan-portal-empty-card">Courier is unavailable right now</div> : null}
+      {state === 'failed' ? <div data-portal-enter className="ryozan-portal-empty-card">Messages are unavailable right now</div> : null}
       {state === 'ready' && conversations.length === 0 ? <div data-portal-enter className="ryozan-portal-empty-card">No conversations are waiting</div> : null}
       {state === 'ready' && conversations.length > 0 && filteredConversations.length === 0 ? <div data-portal-enter className="ryozan-portal-empty-card">No Courier threads match that search</div> : null}
       {state === 'ready' ? orderedConversations.map((conversation) => {

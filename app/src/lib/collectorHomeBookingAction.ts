@@ -30,7 +30,7 @@ export function collectorHomeBookingAction(booking: {
     }
   }
   if (status === 'pending') {
-    return { label: 'View booking request', title: 'Booking request', status: 'Pending artist approval', to: details }
+    return { label: 'View booking request', title: 'Booking request', status: 'Waiting on your artist', to: details }
   }
   return { label: 'View booking details', title: 'Booking details', status: 'See booking status', to: details }
 }
