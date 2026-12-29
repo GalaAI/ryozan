@@ -95,8 +95,15 @@ jobs:
       - name: Build the app and walk through it
         run: |
           set -o pipefail
-          xcodebuild test -project mobile/ios/App/App.xcodeproj -scheme App \
-            -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/dd" \
+          IPHONE=(-project mobile/ios/App/App.xcodeproj -scheme App -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/dd")
+          xcodebuild build-for-testing "${IPHONE[@]}" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E "error:" "$RUNNER_TEMP/build.log" || tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
+          # A fresh simulator indexes itself for minutes and starves everything else. Wait until it settles.
+          for _ in $(seq 48); do
+            [ "$(sysctl -n vm.loadavg | awk '{print ($2 < 40)}')" = 1 ] && break; sleep 10
+          done
+          sysctl -n vm.loadavg
+          xcodebuild test-without-building "${IPHONE[@]}" \
             -resultBundlePath "$RUNNER_TEMP/walk.xcresult" CODE_SIGNING_ALLOWED=NO \
             | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*App/App|Test Case|\*\* " || { tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
 
