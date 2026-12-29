@@ -6,21 +6,28 @@ Private testers first through Apple's TestFlight, then the public store.
 
 These need the owner's own Apple sign-in. Nobody else can do them.
 
-1. In App Store Connect, open Apps and add a new app: iPhone, name "Ryozan"
-   (or the closest free name), bundle ID `app.ryozan.studio`.
-2. Under Users and Access, Integrations, make an App Store Connect API key with
-   the App Manager role. Put its three values in this repository's Actions
-   secrets: `APPSTORE_KEY_ID`, `APPSTORE_ISSUER_ID`, `APPSTORE_KEY_P8`. Add
-   `APPLE_TEAM_ID` as well. Never paste them into a chat, an issue or a file.
-3. Accept any agreement App Store Connect shows.
-4. Answer the privacy, age rating and EU trader questions. The answers below are
+1. At developer.apple.com, under Certificates, Identifiers & Profiles, register an
+   App ID: type App, explicit bundle ID `app.ryozan.studio`, with Push
+   Notifications and Associated Domains ticked.
+2. In App Store Connect, open Apps and add a new app: iOS, name "Ryozan" (or the
+   closest free name), that bundle ID, SKU `ryozan`.
+3. Under Users and Access, Integrations, Team Keys, make an API key with the Admin
+   role. Signing in the cloud is reported to fail with a lower role. Apple lets you
+   download the key file once.
+4. In this repository's settings, under Environments, make one called `testflight`
+   and add four secrets to it: `APPSTORE_KEY_ID`, `APPSTORE_ISSUER_ID`,
+   `APPSTORE_KEY_P8` (the whole text of the key file) and `APPLE_TEAM_ID`. Kept in
+   the environment, no other workflow can read them. Never paste them into a chat,
+   an issue or a file.
+5. Accept any agreement App Store Connect shows.
+6. Answer the privacy, age rating and EU trader questions. The answers below are
    a starting point; they are the owner's statements to make.
-5. Press Submit for Review when the test round is done.
+7. Press Submit for Review when the test round is done.
 
 ## Private test
 
-1. Run the "iPhone app to TestFlight" workflow by hand. It builds, signs and
-   uploads. It stops at TestFlight and never submits to the store.
+1. Push a tag like `testflight-1.0`, or run the "iPhone app to TestFlight" workflow
+   by hand once it is on the main branch. It builds, signs and uploads. It stops at TestFlight and never submits to the store.
 2. In TestFlight, make an outside group and add the tester by email. Apple
    reviews the first outside build before the tester gets the invite.
 3. The tester installs Apple's TestFlight app, opens the invite, and types the

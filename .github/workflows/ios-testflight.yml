@@ -1,8 +1,11 @@
 name: iPhone app to TestFlight
 
-# Builds, signs and uploads one version to Apple's TestFlight. By hand only, and it
-# never submits to the App Store. Setup: docs/APP_STORE.md.
+# Builds, signs and uploads one version to Apple's TestFlight. It never submits to the
+# App Store. Start it by hand, or by pushing a tag like testflight-1.0, which also works
+# before this file is on the main branch. Setup: docs/APP_STORE.md.
 on:
+  push:
+    tags: ["testflight-*"]
   workflow_dispatch:
     inputs:
       version:
@@ -23,14 +26,16 @@ jobs:
     timeout-minutes: 45
     environment: testflight
     env:
-      VERSION: ${{ inputs.version }}
+      ASKED: ${{ inputs.version || github.ref_name }}
       KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
       ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - name: Check the version and the Apple key
         run: |
+          VERSION="${ASKED#testflight-}"
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "::error::Version must look like 1.0"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           [[ -n "$KEY_ID" && -n "$ISSUER_ID" && -n "$TEAM_ID" ]] || { echo "::error::Add the Apple secrets first (docs/APP_STORE.md)"; exit 1; }
 
       - uses: actions/checkout@v7
