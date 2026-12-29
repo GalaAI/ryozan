@@ -36,6 +36,18 @@ final class AppUITests: XCTestCase {
         picture("9-after-delete")
     }
 
+    func testOwnerIsAskedBeforeTheAiHelpersSendAnything() {
+        chooseStudio()
+        signIn("founder@example.com")
+        let ask = web.textFields.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR placeholderValue BEGINSWITH[c] %@", "Ask ", "Ask ")).firstMatch
+        if !ask.waitForExistence(timeout: 10) { stop("No Ask box") }
+        fill(ask, "Who is next?\n")
+        if !button("Allow AI helpers").waitForExistence(timeout: 15) { stop("No AI question") }
+        sleep(2)
+        picture("15-ai-question")
+        tap("Not now")
+    }
+
     func testOwnerSeesTheirPlaces() {
         chooseStudio()
         signIn("founder@example.com")
@@ -48,18 +60,6 @@ final class AppUITests: XCTestCase {
             sleep(6)
             picture("\(11 + index)-\(place.lowercased())-owner")
         }
-        // The AI helpers ask before they send anything.
-        let ask = web.textFields.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR placeholderValue BEGINSWITH[c] %@", "Ask ", "Ask ")).firstMatch
-        if !ask.waitForExistence(timeout: 10) { stop("No Ask box") }
-        fill(ask, "Who is next?\n")
-        if !button("Allow AI helpers").waitForExistence(timeout: 15) { stop("No AI question") }
-        sleep(2)
-        picture("13b-ai-question")
-        tap("Not now")
-        app.terminate()
-        app.launch()
-        openPlace("Hub", pictureOfMenu: nil)
-        sleep(3)
         web.swipeUp()
         let website = button("Your website")
         if !website.waitForExistence(timeout: 10) { stop("No website button") }
