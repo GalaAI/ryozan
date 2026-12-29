@@ -39,19 +39,27 @@ final class AppUITests: XCTestCase {
     func testOwnerSeesTheirPlaces() {
         chooseStudio()
         signIn("founder@example.com")
+        if !words("Forearm").waitForExistence(timeout: 30) { stop("The first card never loaded") }
+        sleep(2)
         picture("10-home-owner")
         for (index, place) in ["Books", "Inbox", "Hub"].enumerated() {
-            let menu = button(startingWith: "Menu")
-            if !menu.waitForExistence(timeout: 10) { stop("No Menu") }
-            menu.tap()
-            let item = button(startingWith: place)
-            if !item.waitForExistence(timeout: 5) { stop("No \(place) in Menu") }
-            if index == 0 { picture("10b-menu-owner") }
-            item.tap()
+            openPlace(place, pictureOfMenu: index == 0 ? "10b-menu-owner" : nil)
             if place == "Inbox", !words("Sam Field").waitForExistence(timeout: 25) { stop("The conversation never loaded") }
             sleep(6)
             picture("\(11 + index)-\(place.lowercased())-owner")
         }
+        // The AI helpers ask before they send anything.
+        let ask = web.textFields.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR placeholderValue BEGINSWITH[c] %@", "Ask ", "Ask ")).firstMatch
+        if !ask.waitForExistence(timeout: 10) { stop("No Ask box") }
+        fill(ask, "Who is next?\n")
+        if !button("Allow AI helpers").waitForExistence(timeout: 15) { stop("No AI question") }
+        sleep(2)
+        picture("13b-ai-question")
+        tap("Not now")
+        app.terminate()
+        app.launch()
+        openPlace("Hub", pictureOfMenu: nil)
+        sleep(3)
         web.swipeUp()
         let website = button("Your website")
         if !website.waitForExistence(timeout: 10) { stop("No website button") }
@@ -92,6 +100,20 @@ final class AppUITests: XCTestCase {
         let notNow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Not Now"]
         if notNow.waitForExistence(timeout: 3) { notNow.tap() }
         sleep(10)
+    }
+
+    private func openPlace(_ place: String, pictureOfMenu: String?) {
+        for attempt in 1...2 {
+            let menu = button(startingWith: "Menu")
+            if menu.waitForExistence(timeout: attempt == 1 ? 40 : 3) { menu.tap() }
+            let item = button(startingWith: place)
+            if !item.waitForExistence(timeout: 5) { stop("No \(place) in Menu") }
+            sleep(1)
+            if let pictureOfMenu, attempt == 1 { picture(pictureOfMenu) }
+            item.tap()
+            if button(startingWith: "Menu").waitForExistence(timeout: 5) { return }
+        }
+        stop("\(place) did not open")
     }
 
     private func openAccountMenu() {

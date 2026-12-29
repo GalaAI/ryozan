@@ -1,10 +1,14 @@
 /** The one question before the AI helpers can read anything. Mounted by native/main.tsx. */
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { Button, PageTitle } from '@ryozan/ui'
 import { isAskingForAiConsent, saveAiConsent, subscribeAiConsent } from './ai-consent'
 
 export default function AiConsentSheet() {
   const open = useSyncExternalStore(subscribeAiConsent, isAskingForAiConsent)
+  // The person was typing when this came up: put the keyboard away so all of it can be read.
+  useEffect(() => {
+    if (open && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  }, [open])
   if (!open) return null
   return (
     <div className="native-screen native-screen--over" role="dialog" aria-modal="true" aria-label="Use the AI helpers?">
