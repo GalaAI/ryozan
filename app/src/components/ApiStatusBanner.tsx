@@ -10,6 +10,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { checkApiHealth, type HealthStatus } from '../lib/api'
 
 const isDev = import.meta.env.DEV
+const RECHECK_MS = 3000
 
 export default function ApiStatusBanner() {
   const [status, setStatus] = useState<HealthStatus | null>(null)
@@ -17,7 +18,12 @@ export default function ApiStatusBanner() {
   const [wasEverReachable, setWasEverReachable] = useState(false)
 
   const poll = useCallback(async () => {
-    const result = await checkApiHealth()
+    let result = await checkApiHealth()
+    if (!result.ok) {
+      // One slow answer, as when a phone wakes up on a weak signal, is not an outage. Ask again first.
+      await new Promise((resolve) => setTimeout(resolve, RECHECK_MS))
+      result = await checkApiHealth()
+    }
     if (result.ok) setWasEverReachable(true)
     setStatus(result)
     if (result.ok) setDismissed(false)
