@@ -73,6 +73,11 @@ jobs:
           for _ in $(seq 40); do curl -sf --cacert "$RUNNER_TEMP/ca.crt" https://moth.ryozan.app/api/v1/studio/settings > /dev/null && exit 0; sleep 1; done
           tail -30 "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/proxy.log"; exit 1
 
+      - name: Keep the studio answering while the iPhone draws
+        run: |
+          sudo renice -n -15 -p $(pgrep -f "uvicorn main:app|https-proxy.mjs|postgres") > /dev/null || true
+          nohup bash -c 'while sleep 5; do echo "$(date -u +%T) $(curl -s -o /dev/null -m 20 -w "%{http_code} %{time_total}s" http://127.0.0.1:18810/health) load $(sysctl -n vm.loadavg)"; done' > "$RUNNER_TEMP/pulse.log" 2>&1 &
+
       - name: Start an iPhone
         run: |
           xcodebuild -version
@@ -84,6 +89,7 @@ jobs:
           echo "PHONE=$PHONE" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$PHONE" -b
           xcrun simctl keychain "$PHONE" add-root-cert "$RUNNER_TEMP/ca.crt"
+          xcrun simctl spawn "$PHONE" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
           xcrun simctl spawn "$PHONE" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 
       - name: Build the app and walk through it
@@ -106,6 +112,8 @@ jobs:
         run: |
           grep -vE "GET /health" "$RUNNER_TEMP/api.log" | tail -60 || true
           cat "$RUNNER_TEMP/proxy.log" || true
+          awk '{ if ($3 + 0 > 1 || $2 != 200) print }' "$RUNNER_TEMP/pulse.log" | tail -40 || true
+          tail -3 "$RUNNER_TEMP/pulse.log" || true
           cd "$RUNNER_TEMP/out"
           python3 - <<'PY'
           import base64, json, pathlib, subprocess
