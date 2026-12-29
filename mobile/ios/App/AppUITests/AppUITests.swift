@@ -44,7 +44,7 @@ final class AppUITests: XCTestCase {
         picture("10-home-owner")
         for (index, place) in ["Books", "Inbox", "Hub"].enumerated() {
             openPlace(place, pictureOfMenu: index == 0 ? "10b-menu-owner" : nil)
-            if place == "Inbox", !words("Sam Field").waitForExistence(timeout: 25) { stop("The conversation never loaded") }
+            if place == "Inbox", !button("Sam Field").waitForExistence(timeout: 25) { stop("The conversation never loaded") }
             sleep(6)
             picture("\(11 + index)-\(place.lowercased())-owner")
         }
@@ -68,15 +68,14 @@ final class AppUITests: XCTestCase {
         sleep(3)
         picture("14-website-owner")
         button("Back").tap()
-        openAccountMenu()
-        menuRow("Sign out").tap()
-        if !button("Change studio").waitForExistence(timeout: 20) { stop("Sign out did nothing") }
+        signOut()
     }
 
     // MARK: Steps
 
     private func chooseStudio() {
-        // A studio kept from the last test: leave it first.
+        // Still signed in, or a studio kept, from the last test: leave first.
+        if button(startingWith: "Menu").waitForExistence(timeout: 15) { signOut() }
         if button("Change studio").waitForExistence(timeout: 6) { button("Change studio").tap() }
         let address = web.textFields.firstMatch
         if !address.waitForExistence(timeout: 60) { stop("The studio picker never appeared") }
@@ -114,6 +113,12 @@ final class AppUITests: XCTestCase {
             if button(startingWith: "Menu").waitForExistence(timeout: 5) { return }
         }
         stop("\(place) did not open")
+    }
+
+    private func signOut() {
+        openAccountMenu()
+        menuRow("Sign out").tap()
+        if !button("Change studio").waitForExistence(timeout: 20) { stop("Sign out did nothing") }
     }
 
     private func openAccountMenu() {
