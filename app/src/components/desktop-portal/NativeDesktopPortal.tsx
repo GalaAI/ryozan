@@ -1,3 +1,4 @@
+import { REWARDS_VISIBLE } from '../../lib/hidden-areas'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ChatBubble } from '@ryozan/ui'
@@ -6,6 +7,7 @@ import { compileTemplate, type Values } from './template'
 import { RailMotion } from './rail-motion.js'
 import shell from './shell.html?raw'
 import sourceCSS from './source.css?raw'
+import huddlPaperCSS from '../../styles/huddl-paper.css?raw'
 import { sourceIcons, sourceAgentMarks } from './source-icons'
 import { ActionDeck, type DesktopDeckAction } from './ActionDeck'
 
@@ -50,8 +52,10 @@ const agents = {
   docbot: { name:'Andōzen · Divine Physician', accent:'#7FC3B1', rgb:'127,195,177' },
   smoku: { name:'Rochishin · Tattooed Monk', accent:'var(--gold)', rgb:'166,125,67' },
 }
-const labels: Record<string,string> = { home:'Home',books:'Booking',studio:'Profile',hub:'Account',courier:'Courier',arkstation:'Club',pit:'Hub',guild:'Guild',shop:'Shop',you:'You' }
-const navLabels: Record<string,string> = {home:'Home',books:'Booking',studio:'Profile',courier:'Inbox',arkstation:'Club',pit:'Hub',mods:'Mods',shop:'Shop',you:'You'}
+const labels: Record<string,string> = { home:'Home',books:'Books',studio:'Your page',hub:'Hub',courier:'Inbox',arkstation:'Club',pit:'Agents',guild:'Guild',shop:'Shop',you:'You' }
+const navLabels: Record<string,string> = {home:'Home',books:'Books',courier:'Inbox',hub:'Hub',arkstation:'Club',shop:'Shop',you:'You'}
+/** Pages opened from the Hub keep the Hub lit in the rail. */
+const HUB_PAGES = ['studio','pit']
 
 /** Longest prompt a person can type. The API accepts more (CHAT_MESSAGE_MAX_LENGTH in gala_chat.py)
  * because Courier appends a bounded conversation excerpt to the typed prompt. */
@@ -153,10 +157,11 @@ export function NativeDesktopPortal(props: NativeDesktopPortalProps) {
   }, [root, props.reducedMotion])
   const select = (tab: string) => { setWorkspaceAction(null);setInput('');setPlus(false);props.onSelectTab(tab) }
   const collector = props.role === 'collector'
-  const staffTabs = ['home','books','studio','courier','arkstation','pit','mods']
-  const tabs = (collector ? ['home','arkstation','shop','courier','you'] : staffTabs.filter(tab => (tab !== 'pit' || props.role === 'founder') && (tab !== 'mods' || props.role === 'founder' || props.role === 'admin')))
+  const club = REWARDS_VISIBLE ? ['arkstation'] : []
+  const litTab = HUB_PAGES.includes(props.activeTab) ? 'hub' : props.activeTab
+  const tabs = (collector ? ['home','books','courier',...club,'you'] : ['home','books','courier','hub',...club])
     .filter(tab => tab === props.activeTab || !props.hiddenTabs?.includes(tab))
-  const iconKeys: Record<string,string> = {home:'house',books:'books',studio:'studio',courier:'courier',arkstation:collector?'toolkit':'guild',pit:'pit',mods:'mods',shop:'bag',you:'person'}
+  const iconKeys: Record<string,string> = {home:'house',books:'books',courier:'courier',hub:'pit',arkstation:collector?'toolkit':'guild',shop:'bag',you:'person'}
   const glyph = useMemo(() => props.agentId === 'herald'
     ? <span data-agent-emblem="herald" aria-hidden="true" style={{display:'inline-block',width:'1em',height:'1em',background:'currentColor',mask:'url(/assets/herald-horn.png) center / contain no-repeat',WebkitMask:'url(/assets/herald-horn.png) center / contain no-repeat'}} />
     : compileTemplate(`<svg data-agent-emblem="${props.agentId}" aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle">${sourceAgentMarks[props.agentId]}</svg>`).render({}), [props.agentId])
@@ -208,7 +213,7 @@ export function NativeDesktopPortal(props: NativeDesktopPortalProps) {
     tigerTip:rail.railHidden?'Unfurl the banner':'Furl the banner',railToggle:()=>motion.current?.railToggle(),tigerEnter:()=>setHover(true),tigerLeave:()=>setHover(false),
     title:props.activeTab==='home'?`${new Date().getHours()<12?'Morning':new Date().getHours()<17?'Afternoon':'Evening'}, ${props.user.name.split(' ')[0]}`:labels[props.activeTab] ?? 'Home',titleSize:viewport<1180?'clamp(22px,3.6vw,36px)':'clamp(26px,3.4vw,50px)',padMain:'18px',hdrBtn:'38px',unread:props.unreadCount,
     avatarRing:'var(--gold-decor)',avatarInitials:props.user.avatar?'':props.user.name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]!.toUpperCase()).join(''),avatarBg:props.user.avatar?`url("${props.user.avatar.replaceAll('"','%22')}")`:'none',toggleSettings:()=>select(collector?'you':'hub'),goCourier:()=>select('courier'),
-    tabs:tabs.map(id => ({id,label:navLabels[id],pick:()=>select(id),fg:id===props.activeTab?'var(--accent-cream)':'rgba(228,217,192,.6)',glow:id===props.activeTab?'drop-shadow(0 0 7px rgba(232,223,207,.65)) drop-shadow(0 0 16px rgba(232,223,207,.3))':'none',tglow:id===props.activeTab?'0 0 10px rgba(228,217,192,.75), 0 0 22px rgba(232,223,207,.45)':'none',icon:navIcons[iconKeys[id]]})),
+    tabs:tabs.map(id => ({id,label:navLabels[id],pick:()=>select(id),fg:id===litTab?'var(--accent-cream)':'rgba(228,217,192,.6)',glow:id===litTab?'drop-shadow(0 0 7px rgba(232,223,207,.65)) drop-shadow(0 0 16px rgba(232,223,207,.3))':'none',tglow:id===litTab?'0 0 10px rgba(228,217,192,.75), 0 0 22px rgba(232,223,207,.45)':'none',icon:navIcons[iconKeys[id]]})),
     vpFlow:'row',vpGap:'0px',vpPadTop:'18px',stuChatDock:true,weldRad:'0 18px 18px 0',
     agAccent:agent.accent,agSweep:rgba(.95),agBloom:`radial-gradient(128% 34% at 50% -2%,${rgba(.10)},${rgba(.035)} 46%,rgba(0,0,0,0) 74%)`,agPanelMute:rgba(.25),agPanelLine:rgba(.34),agHeadGlow:`inset 0 1px 0 ${rgba(.18)}`,agHeadWash:'#0a0c0a',
     stuCurName:agent.name,stuCurGlyph:agent.glyph,stuCurAccent:agent.accent,stuHeadGlow:'#0a0c0a',stuHeadWash:'#0a0c0a',stuChatW:`min(${width}px, 45%)`,
@@ -223,7 +228,7 @@ export function NativeDesktopPortal(props: NativeDesktopPortalProps) {
   // #root alone owns viewport units. Scaling belongs to the inner composition,
   // never the page boundary; safe-area padding is inside the painted host.
   return <div ref={attach} data-native-desktop-portal="true" style={{position:'relative',height:'100%',minHeight:0,width:'100%',overflow:'hidden'}}>{root && createPortal(<>
-    <style>{sourceCSS}{template.css}{`:host{display:block;--ground:var(--color-ground);--ground-2:var(--color-ground);--surface:var(--color-surface);--surface-2:var(--color-surface-2);--surface-3:var(--color-surface-2);--line:var(--color-line);--line-2:var(--color-line-2);--line-live:var(--color-coral);--line-dash:var(--color-line);--panel-border:var(--color-line-2);--ink:var(--color-bone);--ink-dim:var(--color-dim);--ink-mute:var(--color-ghost);--ink-ghost:var(--color-ghost);--ink-faint:var(--color-line);--text:var(--color-bone);--text-primary:var(--color-bone);--bg:var(--color-ground);--rp-obsidian:var(--color-ground);--rp-charcoal:var(--color-surface);--rp-bone:var(--color-bone);--gold:var(--color-seal);--gold-fill:var(--color-seal);--gold-decor:var(--color-seal);--gold-ink:var(--color-ground);--gold-wash:color-mix(in srgb,var(--color-seal) 12%,transparent);--gold-glow:none;--accent-coral:var(--color-coral);--accent-seal:var(--color-seal);--accent-cream:var(--color-cream);--accent-ink:var(--color-ground);--font-display:'Space Grotesk',system-ui,sans-serif;--gala-clear:18px;--ag-accent:${agent.accent};--ag-panel-line:${rgba(.34)};--ag-panel-mute:${rgba(.25)}}button:focus-visible,[role=button]:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.portal-md p{margin:0 0 .6em}.portal-md ul,.portal-md ol{margin:0 0 .6em;padding-left:1.2em}.portal-md table{border-collapse:collapse;width:100%;margin:.4em 0 .7em;font-size:.92em}.portal-md th,.portal-md td{border:1px solid var(--line-2);padding:4px 6px;text-align:left;vertical-align:top}.portal-md th{color:var(--ink-dim);font-weight:600}.portal-md strong,.portal-md [data-streamdown=strong]{color:var(--ink);font-weight:600}button:disabled{opacity:.4;cursor:not-allowed}${props.onUpload?'':'button[aria-label="Attach or pick talents"]{display:none}'}`}</style>
+    <style>{sourceCSS}{huddlPaperCSS}{template.css}{`:host{display:block;--ground:var(--color-ground);--ground-2:var(--color-ground);--surface:var(--color-surface);--surface-2:var(--color-surface-2);--surface-3:var(--color-surface-2);--line:var(--color-line);--line-2:var(--color-line-2);--line-live:var(--color-coral);--line-dash:var(--color-line);--panel-border:var(--color-line-2);--ink:var(--color-bone);--ink-dim:var(--color-dim);--ink-mute:var(--color-ghost);--ink-ghost:var(--color-ghost);--ink-faint:var(--color-line);--text:var(--color-bone);--text-primary:var(--color-bone);--bg:var(--color-ground);--rp-obsidian:var(--color-ground);--rp-charcoal:var(--color-surface);--rp-bone:var(--color-bone);--gold:var(--color-seal);--gold-fill:var(--color-seal);--gold-decor:var(--color-seal);--gold-ink:var(--color-ground);--gold-wash:color-mix(in srgb,var(--color-seal) 12%,transparent);--gold-glow:none;--accent-coral:var(--color-coral);--accent-seal:var(--color-seal);--accent-cream:var(--color-cream);--accent-ink:var(--color-ground);--font-display:'Space Grotesk',system-ui,sans-serif;--gala-clear:18px;--ag-accent:${agent.accent};--ag-panel-line:${rgba(.34)};--ag-panel-mute:${rgba(.25)}}button:focus-visible,[role=button]:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.portal-md p{margin:0 0 .6em}.portal-md ul,.portal-md ol{margin:0 0 .6em;padding-left:1.2em}.portal-md table{border-collapse:collapse;width:100%;margin:.4em 0 .7em;font-size:.92em}.portal-md th,.portal-md td{border:1px solid var(--line-2);padding:4px 6px;text-align:left;vertical-align:top}.portal-md th{color:var(--ink-dim);font-weight:600}.portal-md strong,.portal-md [data-streamdown=strong]{color:var(--ink);font-weight:600}button:disabled{opacity:.4;cursor:not-allowed}${props.onUpload?'':'button[aria-label="Attach or pick talents"]{display:none}'}`}</style>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"/>
     <input ref={fileInput} type="file" multiple hidden onChange={e=>setFiles(Array.from(e.target.files ?? []))}/>
     <style>{`:host{zoom:1;box-sizing:border-box;background:var(--ground);padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}[data-yard]{--gala-clear:18px}.bt-banner-nav,.bt-wordmark{translate:0 ${20/zoom}px}`}</style>

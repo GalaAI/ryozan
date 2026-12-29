@@ -1,0 +1,61 @@
+/* ── Signature Pad ─────────────────────────────── */
+.sig-pad-zone {
+  border: 1px dashed var(--panel-border);
+  border-radius: 10px;
+  padding: 0.5rem;
+  background: rgba(0, 0, 0, 0.3);
+  position: relative;
+  transition: border-color 0.25s;
+}
+.sig-pad-zone:hover,
+.sig-pad-zone.has-sig {
+  border-color: var(--border-active);
+}
+.sig-canvas {
+  width: 100%;
+  height: 120px;
+  display: block;
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: none;
+}
+.sig-placeholder {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -60%);
+  font-family: var(--font-btn);
+  font-size: 0.7rem;
+  color: var(--muted);
+  opacity: 0.4;
+  pointer-events: none;
+  letter-spacing: 0.03em;
+}
+.sig-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.35rem;
+  padding: 0 0.25rem;
+}
+.sig-clear-btn {
+  background: transparent;
+  border: 1px solid var(--panel-border);
+  color: var(--muted);
+  padding: 0.2rem 0.6rem;
+  border-radius: 5px;
+  font-family: var(--font-btn);
+  font-size: 0.65rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.sig-clear-btn:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.sig-confirmed {
+  font-family: var(--font-btn);
+  font-size: 0.65rem;
+  color: var(--gold);
+  opacity: 0.8;
+}

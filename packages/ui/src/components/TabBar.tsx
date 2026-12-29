@@ -6,9 +6,11 @@ export interface TabItem {
   label: string;
   icon?: React.ReactNode;
   badge?: number;
+  /** What is in there, in a few plain words. MenuDock shows it under the label. */
+  hint?: string;
 }
 
-export interface TabBarProps extends React.HTMLAttributes<HTMLElement> {
+export interface TabBarProps extends Omit<React.HTMLAttributes<HTMLElement>, 'onSelect'> {
   tabs: TabItem[];
   activeId: string;
   onSelect: (id: string) => void;

@@ -163,6 +163,7 @@ class PublicStudioSettingsEndpointTests(unittest.TestCase):
                     "https://cdn.example.test/flash-2.jpg",
                 ],
                 "email_domain": "in.example.test",
+                "email_off": True,
                 "shop_pack_scope": "",
                 "site": {
                     "mode": "studio",

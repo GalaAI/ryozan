@@ -9,6 +9,9 @@ import { ScheduleList } from '../components/ScheduleList';
 import type { ScheduleEntry } from '../components/ScheduleList';
 import { QuickTile } from '../components/QuickTile';
 import { AgentMark } from '../components/AgentMark';
+import { CardDeck } from '../components/CardDeck';
+import { DeckCard } from '../components/DeckCard';
+import type { DeckCardProps } from '../components/DeckCard';
 
 export interface HomeTile {
   id: string;
@@ -33,6 +36,12 @@ export interface HomeScreenProps {
 
   /** Collector: the session pass. Omit when there is no upcoming session. */
   pass?: Omit<SessionPassProps, 'railVariant'>;
+  /**
+   * What is waiting on this person, as one deck to flip through. The pass
+   * becomes its first card. Leave it out for the pass on its own.
+   */
+  deck?: Array<DeckCardProps & { id: string }>;
+  deckLabel?: string;
   /** Collector: the two-up tiles under the pass. */
   tiles?: HomeTile[];
 
@@ -53,7 +62,7 @@ export interface HomeScreenProps {
  */
 export function HomeScreen({
   role, title, meta, avatarSrc, onOpenAccount, headerAction,
-  pass, tiles, today, galaLine, galaGlyph, passRail = 'stub',
+  pass, deck, deckLabel = 'Waiting on you', tiles, today, galaLine, galaGlyph, passRail = 'stub',
 }: HomeScreenProps) {
   return (
     <>
@@ -75,7 +84,12 @@ export function HomeScreen({
         {title}
       </PageTitle>
 
-      {pass ? <SessionPass {...pass} railVariant={passRail} /> : null}
+      {deck ? (
+        <CardDeck label={deckLabel}>
+          {pass ? <SessionPass key="pass" {...pass} railVariant={passRail} style={{ width: '100%', minHeight: 352, ...pass.style }} /> : null}
+          {deck.map(({ id, ...card }) => <DeckCard key={id} {...card} />)}
+        </CardDeck>
+      ) : pass ? <SessionPass {...pass} railVariant={passRail} /> : null}
 
       {role === 'collector' && tiles?.length ? (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>

@@ -45,7 +45,7 @@ export function subscribeAiConsent(listener: () => void): () => void {
 export const isAskingForAiConsent = () => asking
 
 /** Requests whose body the studio's server passes to an AI model. Reads never are. */
-const AI_WRITES = /^\/api\/v1\/(?:gala|ai)\//
+const AI_WRITES = /^\/api\/v1\/(?:(?:gala|ai)\/|.*\/(?:gala|gala-assist|assist)\/?$|studio\/site\/ask$|scrolls\/categories\/interpret$|flash\/.*\/(?:segment|identify)$)/
 
 export function sendsToAi(url: string, method: string): boolean {
   if (['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) return false

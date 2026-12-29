@@ -42,6 +42,8 @@ export const NEUTRAL_STUDIO_SETTINGS: StudioSettings = Object.freeze({
   waiver_template_id: '',
   sample_flash_urls: [],
   email_domain: '',
+  // Unknown reads as working: only a server that says it cannot send changes what a screen promises.
+  email_off: false,
   shop_pack_scope: '',
   site: NEUTRAL_STUDIO_SITE,
 }) as StudioSettings
@@ -87,6 +89,7 @@ export function normalizeStudioSettings(raw: unknown): StudioSettings {
     waiver_template_id: text(body.waiver_template_id),
     sample_flash_urls: textList(body.sample_flash_urls),
     email_domain: text(body.email_domain).toLowerCase(),
+    email_off: body.email_off === true,
     shop_pack_scope: SHOP_PACK_SCOPE.test(text(body.shop_pack_scope)) ? text(body.shop_pack_scope) : '',
     site: normalizeStudioSite(body.site),
   }

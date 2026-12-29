@@ -19,7 +19,8 @@ export default function SetupPage() {
   const zones = useMemo(() => studioTimezoneOptions(), [])
 
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null)
-  const [setupCode, setSetupCode] = useState('')
+  // A setup link carries the code after the #, which browsers never send to a server or its logs.
+  const [setupCode, setSetupCode] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('code') ?? '')
   const [studioName, setStudioName] = useState('')
   const [timezone, setTimezone] = useState(browserTimezone)
   const [ownerName, setOwnerName] = useState('')
@@ -88,7 +89,7 @@ export default function SetupPage() {
               autoFocus
               required
             />
-            <p className="join-footnote">It is in your server log, on the line that starts with “[Ryozan] New install”.</p>
+            <p className="join-footnote">The setup link you were sent fills this in. It is also in the server log, on the line that starts with “[Ryozan] New install”.</p>
           </div>
 
           <div className="join-field">

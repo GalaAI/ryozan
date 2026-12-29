@@ -221,14 +221,14 @@ def build_owner_archive_email_html(
 ) -> str:
     """Owner notice that a scroll arrived, in Email Foundry's language, listing what was stored.
 
-    Reuses the waiver renderers' Foundry shell (starseed ground, tiger mark, spec well, coral
+    Reuses the waiver renderers' Foundry shell (starseed ground, studio name, spec well, coral
     pill) so the owner copy reads like every other shop email. Every value is escaped.
 
     The scroll PDF can embed the artist's government ID, so this email neither attaches nor links
     it. The only link is the authenticated Artist Scrolls page in the app.
     """
     from app.core.config import get_settings
-    from app.services.email_foundry_waiver import _MONO_FONT, _copy, _cta, _label, _shell, _tiger_header
+    from app.services.email_foundry_waiver import _MONO_FONT, _copy, _cta, _label, _shell, _studio_header
 
     status_cells = []
     for index, asset in enumerate(assets):
@@ -281,7 +281,7 @@ def build_owner_archive_email_html(
     return _shell(
         title="Artist Scroll filed",
         preheader=f"{artist_name} submitted their Artist Scroll.",
-        header=_tiger_header("Artist Scroll // Filed"),
+        header=_studio_header("Artist Scroll // Filed"),
         rows=rows,
     )
 

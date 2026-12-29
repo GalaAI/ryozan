@@ -14,6 +14,7 @@ import { customerPrice, formatTime12h } from '../lib/format'
 import { BRAND } from '../lib/brand'
 import { API_BASE, auth as apiAuth, GOOGLE_CLIENT_ID } from '../lib/api'
 import { fireAppointmentCelebration } from '../lib/appointmentCelebration'
+import { Button, PageTitle, Panel } from '@ryozan/ui'
 import { AnimatedTicket } from '@/components/ui/ticket-confirmation-card'
 
 /* ── Types ─────────────────────────────────────────────── */
@@ -133,7 +134,8 @@ export default function QuoteConfirmedPage() {
   const [accountCreated, setAccountCreated] = useState(false)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [details, setDetails] = useState<BookingDetails | null>(null)
+  const [receipt, setReceipt] = useState<{ token: string; details: BookingDetails } | null>(null)
+  const details = receipt?.token === token ? receipt?.details ?? null : null
   const [calendarAdded, setCalendarAdded] = useState(false)
   const [welcomeVisible, setWelcomeVisible] = useState(false)
   const modalRef = useRef<HTMLDivElement>(null)
@@ -149,32 +151,50 @@ export default function QuoteConfirmedPage() {
     return () => timers.forEach(window.clearTimeout)
   }, [details, modalPhase])
 
-  // Fetch booking details for calendar links
+  // A Checkout return URL is not proof; wait for the quote's server receipt.
+  const [receiptAttempt, setReceiptAttempt] = useState(0)
+  const [receiptPending, setReceiptPending] = useState(true)
   useEffect(() => {
     if (!token) return
-    fetch(`${API_BASE}/quotes/public/${token}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(data => {
-        if (data) {
-          const fallbackSlot = data.available_slots?.[0]
-          setDetails({
+    let current = true
+    let timer: number | undefined
+    let checks = 0
+    const read = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/quotes/public/${token}`)
+        const data = response.ok ? await response.json() : null
+        if (!current) return
+        if (data?.status === 'accepted' && data.selected_date && data.selected_time) {
+          setReceipt({ token, details: {
             client_name: data.client_name || 'Guest Collector',
             artist_name: data.artist_name || 'Artist',
             description: data.description || '',
             placement: data.placement,
-            scheduled_date: data.selected_date?.slice(0, 10) || fallbackSlot?.date || null,
-            scheduled_time: data.selected_time || fallbackSlot?.time || null,
-            duration_minutes: data.selected_duration || fallbackSlot?.duration_minutes || null,
+            scheduled_date: data.selected_date.slice(0, 10),
+            scheduled_time: data.selected_time,
+            duration_minutes: data.selected_duration || null,
             deposit_amount: Number(data.deposit_amount || 0),
             reference_code: data.reference_code,
-          })
+          } })
+          setReceiptPending(false)
+          return
         }
-      })
-      .catch(() => {})
-  }, [token])
+        if (response.status === 404 || data?.expired) {
+          setReceiptPending(false)
+          return
+        }
+      } catch {
+        if (!current) return
+      }
+      if (++checks < 10) timer = window.setTimeout(() => void read(), 1500)
+      else setReceiptPending(false)
+    }
+    void read()
+    return () => { current = false; window.clearTimeout(timer) }
+  }, [receiptAttempt, token])
 
   useEffect(() => {
-    if (!details || purchaseTrackedRef.current) return
+    if (!details || details.deposit_amount <= 0 || purchaseTrackedRef.current) return
     purchaseTrackedRef.current = true
     trackGoogleEvent('purchase', {
       currency: 'USD',
@@ -258,9 +278,26 @@ export default function QuoteConfirmedPage() {
     fontWeight: 700,
   }
 
+  if (!details) {
+    return (
+      <main className="quote-confirmed">
+        <Panel>
+          <PageTitle as="h1" compact>{receiptPending ? 'Checking your appointment' : 'Appointment not confirmed yet'}</PageTitle>
+          <p role="status">{receiptPending ? 'Waiting for the shop to confirm your booking.' : 'If you paid a deposit, don’t pay again. Check your booking or message your artist.'}</p>
+          {!receiptPending && (
+            <Button type="button" onClick={() => {
+              setReceiptPending(true)
+              setReceiptAttempt(previous => previous + 1)
+            }}>Check again</Button>
+          )}
+        </Panel>
+      </main>
+    )
+  }
+
   return (
     <div className="quote-page" style={{ minHeight: '100dvh', padding: '32px 16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', background: '#0b0c0b' }}>
-      {/* -- Collector's Club Modal -- */}
+      {/* -- Make an account -- */}
       {modalPhase !== 'closed' && (
         <div style={{
           position: 'fixed',
@@ -310,14 +347,14 @@ export default function QuoteConfirmedPage() {
                   letterSpacing: '1.5px',
                   margin: '0 0 8px',
                 }}>
-                  Collector's Club
+                  Keep it in one place
                 </h2>
 
                 <p style={{ color: '#e2dac2', fontSize: '0.95rem', lineHeight: 1.6, margin: '0 0 8px' }}>
-                  You're in! Want to join the Collector's Club?
+                  You're booked. Want to save this to an account?
                 </p>
                 <p style={{ color: 'rgba(232,223,207,0.65)', fontSize: '0.8rem', lineHeight: 1.5, margin: '0 0 24px' }}>
-                  Faster check-ins, rewards, side quests, exclusive drops, and future appointments auto-added to your calendar.
+                  See your appointments, message your artist and check in faster next time.
                 </p>
 
                 {error && (
@@ -429,7 +466,7 @@ export default function QuoteConfirmedPage() {
                       margin: '0 0 8px',
                       animation: 'ryozan-slide-up 0.4s ease 0.3s both',
                     }}>
-                      Welcome to the Club!
+                      Your account is ready
                     </h3>
                     <p style={{
                       color: 'var(--text, #e8dfcf)',
@@ -517,7 +554,7 @@ export default function QuoteConfirmedPage() {
               Account Created
             </p>
             <p style={{ margin: 0, color: 'var(--muted, #b9ad96)', fontSize: '0.8rem' }}>
-              Welcome to the Collector's Club!
+              Your account is ready.
             </p>
           </div>
         </div>
@@ -537,30 +574,19 @@ export default function QuoteConfirmedPage() {
         padding: '16px 0 40px',
       }}>
         {/* Ticket Confirmation Card */}
-        {details ? (
           <AnimatedTicket
             ticketId={details.reference_code || 'Ryozan-CONF'}
             amount={details.deposit_amount}
+            paymentRequired={details.deposit_amount > 0}
             date={details.scheduled_date ? `${details.scheduled_date}T${details.scheduled_time || '12:00'}` : new Date()}
             cardHolder={details.client_name || 'Guest Collector'}
             last4Digits="ONLINE"
             barcodeValue={details.reference_code || 'Ryozan-SEALED'}
             artistName={details.artist_name}
             title="You're Booked!"
-            subtitle="Deposit received. Chair confirmed."
+            subtitle={details.deposit_amount > 0 ? "Deposit received. Chair confirmed." : "Appointment confirmed. No deposit required."}
             className="mb-4"
           />
-        ) : (
-          <div className="quote-accepted" style={{ background: '#191a19', border: '1px solid #3a301e', borderRadius: '16px', padding: '28px', textAlign: 'center', width: '100%', maxWidth: '384px', marginBottom: '16px' }}>
-            <div className="quote-check" style={{ color: '#70c27b', fontSize: '32px', marginBottom: '10px' }}>✓</div>
-            <h1 style={{ fontFamily: "'Poppins', sans-serif", fontSize: '1.5rem', fontWeight: 800, color: '#f4ecdd', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '10px' }}>
-              You're Booked!
-            </h1>
-            <p style={{ color: '#e2dac2', fontSize: '0.95rem', lineHeight: 1.6, marginBottom: '8px' }}>
-              Your deposit has been received and your appointment is confirmed.
-            </p>
-          </div>
-        )}
 
         {/* Add to Calendar */}
         {details?.scheduled_date && (
@@ -616,7 +642,7 @@ export default function QuoteConfirmedPage() {
             textAlign: 'center',
           }}>
             <p style={{ margin: 0, color: '#70c27b', fontSize: '0.9rem', fontWeight: 600 }}>
-              Welcome to the Collector's Club!
+              Your account is ready.
             </p>
           </div>
         )}

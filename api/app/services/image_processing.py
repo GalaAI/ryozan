@@ -241,6 +241,20 @@ def validate_and_normalize_image(
     return normalized
 
 
+# Longest edge of a picture on the studio website: sharp full width on a laptop, light enough for a phone.
+WEB_EDGE_PX = 2000
+
+
+def web_picture(raw_bytes: bytes, declared_filename: str | None = None) -> NormalizedImage:
+    """An upload checked like any other, then sized for a web page. Raises ImageValidationError."""
+    picture = validate_and_normalize_image(raw_bytes, declared_filename)
+    if max(picture.width, picture.height) <= WEB_EDGE_PX:
+        return picture
+    image = Image.open(io.BytesIO(picture.data))
+    image.thumbnail((WEB_EDGE_PX, WEB_EDGE_PX), Image.LANCZOS)
+    return _reencode(image, "JPEG" if picture.mime_type == "image/jpeg" else picture.source_format)
+
+
 def _reencode(
     image: Image.Image,
     source_format: str,

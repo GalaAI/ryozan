@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
-import { bookings as bookingsApi, conversations as conversationsApi, type Booking } from '../../lib/api'
+import { bookings as bookingsApi, conversations as conversationsApi, type Booking, type Conversation } from '../../lib/api'
 import { useAuthStore } from '../../stores/auth'
 import MobilePortalHome from './MobilePortalHome'
 
@@ -32,7 +32,8 @@ function MobileDashboardHome() {
   const effectiveRole = useAuthStore((state) => state.effectiveRole)
   const viewAs = useAuthStore((state) => state.viewAs)
   const [bookings, setBookings] = useState<Booking[]>([])
-  const [unreadCount, setUnreadCount] = useState(0)
+  const [conversations, setConversations] = useState<Conversation[]>([])
+  const [messagesFailed, setMessagesFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
 
@@ -46,7 +47,8 @@ function MobileDashboardHome() {
       setLoading(true)
       setLoadError(false)
       setBookings([])
-      setUnreadCount(0)
+      setConversations([])
+      setMessagesFailed(false)
 
       const shopWideBookings = role === 'founder' || role === 'admin' || role === 'assistant'
       const [bookingResult, conversationResult] = await Promise.allSettled([
@@ -63,12 +65,9 @@ function MobileDashboardHome() {
       }
 
       if (conversationResult.status === 'fulfilled') {
-        setUnreadCount(conversationResult.value.conversations.reduce(
-          (total, conversation) => total + conversation.unread_count,
-          0,
-        ))
+        setConversations(conversationResult.value.conversations)
       } else {
-        setUnreadCount(0)
+        setMessagesFailed(true)
       }
 
       setLoading(false)
@@ -84,7 +83,8 @@ function MobileDashboardHome() {
     <MobilePortalHome
       role={role}
       bookings={bookings}
-      unreadCount={unreadCount}
+      conversations={conversations}
+      messagesFailed={messagesFailed}
       loading={loading}
       loadError={loadError}
     />

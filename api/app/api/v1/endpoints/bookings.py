@@ -128,6 +128,7 @@ from app.services.email import (
     FROM_SHOP,
     _format_time_12hr,
     build_booking_confirmation_html,
+    email_ready,
     process_booky_courier_outbox_once,
     render_transactional_email,
     send_email,
@@ -4429,13 +4430,13 @@ async def staff_create_booking(
 ):
     """Admin/founder books on behalf of an artist (e.g. a front desk booking an artist's clients).
 
-    Off unless ADMIN_BOOK_ON_BEHALF_ENABLED is set. Accepts an existing
+    The owner always can. An admin can when ADMIN_BOOK_ON_BEHALF_ENABLED is set. Accepts an existing
     client_id or guest contact details for a new/walk-in client. When created
     as confirmed with a date, fans out calendar + email + SMS via
     _on_booking_confirmed.
     """
     _require_role(current_user, "admin")
-    if not get_settings().ADMIN_BOOK_ON_BEHALF_ENABLED:
+    if current_user.role != "founder" and not get_settings().ADMIN_BOOK_ON_BEHALF_ENABLED:
         raise HTTPException(status_code=403, detail="Booking on behalf of an artist is not enabled for this studio")
 
     artist = (await db.execute(select(User).where(User.id == body.artist_id))).scalar_one_or_none()
@@ -5288,6 +5289,7 @@ async def get_booking_approval_defaults(
         stripe_ready=_artist_stripe_ready(artist),
         can_self_onboard=current_user.id == artist.id,
         artist_name=artist.name or "Artist",
+        artist_slug=artist.slug,
     )
 
 
@@ -5313,6 +5315,8 @@ async def approve_booking_request(
     _require_booking_management_access(current_user, booking)
     if booking.status not in {BookingStatus.PENDING, BookingStatus.QUOTED}:
         raise HTTPException(status_code=409, detail=f"Cannot approve a {booking.status} booking")
+    if body.expected_status and booking.status != body.expected_status:
+        raise HTTPException(status_code=409, detail="This request was just answered. Reload it to see where it stands.")
     if booking.deposit_authorization_status == "authorized":
         # A bring-your-own-flash deposit is already held on the card; confirming
         # the booking captures it. A second deposit request would double-charge.
@@ -5540,7 +5544,8 @@ async def approve_booking_request(
         deposit_amount=deposit,
         deposit_link_sent=bool(deposit_url),
         stripe_ready=stripe_ready,
-        email_queued=email_queued,
+        email_queued=email_queued and email_ready(),
+        email_off=not email_ready(),
         deposit_url=deposit_url,
         scheduled_date=body.scheduled_date,
         scheduled_time=scheduled_time,

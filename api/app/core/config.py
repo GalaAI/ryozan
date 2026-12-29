@@ -129,6 +129,9 @@ class Settings(BaseSettings):
     # Must be empty in production. Ignored when APP_ENV == "production" as a guard.
     EMAIL_TEST_REDIRECT: str = ""
     ENABLE_API_DOCS: bool = False
+    # Club, Guild and Loot are hidden in the app (REWARDS_VISIBLE in app/src/lib/hidden-areas.ts).
+    # While they are, a finished quest is still recorded but nobody is told to claim a reward they cannot open.
+    REWARDS_VISIBLE: bool = False
     ENABLE_CONFIG_HEALTH: bool = False
     SECURITY_HEADERS_ENABLED: bool = True
     SECURITY_HSTS_ENABLED: bool = True
@@ -629,7 +632,7 @@ class Settings(BaseSettings):
     # API public base URL (for verification links, webhooks, etc.). Local default.
     API_PUBLIC_BASE_URL: str = "http://localhost:18810"
 
-    # Where client email loads its brand images (tiger-mark.png, starseed-tile.png).
+    # Where client email loads its brand images (starseed-tile.png).
     # Blank serves the copies shipped in app/public/email from FRONTEND_URL.
     EMAIL_ASSET_BASE_URL: str = ""
 
@@ -826,8 +829,11 @@ class Settings(BaseSettings):
     R2_ACCOUNT_ID: str = "00000000000000000000000000000000"
     R2_ACCESS_KEY_ID: str = ""
     R2_SECRET_ACCESS_KEY: str = ""
-    R2_BUCKET_NAME: str = ""  # blank: uploads stay off until the deployment names its bucket
+    R2_BUCKET_NAME: str = ""  # blank: uploads go to the database (DATABASE_FILE_STORAGE)
     R2_PUBLIC_DOMAIN: str = ""  # custom domain for R2 public access; env-only
+    # With no R2 bucket, uploads are kept in this install's own database and served from /files/.
+    # False: uploads stay off until R2 is set up.
+    DATABASE_FILE_STORAGE: bool = True
 
     # Shop brand pack: this install's shop-branded standalone surfaces (for example the
     # Email Foundry templates) published as versioned folders under

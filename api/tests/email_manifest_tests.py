@@ -17,7 +17,7 @@ from app.api.v1.endpoints.email_log import (
     _source_email_definitions,
 )
 from app.mcp import tools
-from app.services.email_foundry import STARSEED_TILE_URL, TIGER_MARK_URL
+from app.services.email_foundry import STARSEED_TILE_URL
 
 
 class EmailManifestTests(unittest.TestCase):
@@ -99,9 +99,9 @@ class EmailManifestTests(unittest.TestCase):
     def test_manifest_assets_are_this_deployments_email_images(self):
         assets = _asset_manifest()
 
-        self.assertGreaterEqual(len(assets), 2)
-        self.assertEqual({asset.url for asset in assets}, {STARSEED_TILE_URL, TIGER_MARK_URL})
-        self.assertEqual({asset.kind for asset in assets}, {"logo", "background"})
+        self.assertEqual(len(assets), 1)
+        self.assertEqual({asset.url for asset in assets}, {STARSEED_TILE_URL})
+        self.assertEqual({asset.kind for asset in assets}, {"background"})
 
     def test_sms_and_whatsapp_rows_follow_courier_lane_readiness(self):
         channels = {

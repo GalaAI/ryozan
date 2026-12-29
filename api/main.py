@@ -181,7 +181,10 @@ def _apply_security_headers(response: Response) -> None:
     # `same-origin` blocks that handshake; `same-origin-allow-popups` keeps process isolation
     # for our own pages while permitting the GSI popup to complete its callback.
     response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
-    response.headers.setdefault("Cross-Origin-Resource-Policy", "same-site")
+    # The iPhone app shows the studio's pictures from its own pages, a different site to the browser.
+    # Pictures carry no session, so whoever has the address could already open them.
+    picture = response.headers.get("content-type", "").startswith("image/")
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "cross-origin" if picture else "same-site")
     response.headers.setdefault(
         "Permissions-Policy",
         "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()",
@@ -354,7 +357,15 @@ async def _run_startup_seeds() -> None:
             count = await count_legacy_scroll_references(conn)
         print(f"[Ryozan] Document rows referencing legacy scrolls/ objects: {count}", flush=True)
 
+    async def default_waiver() -> None:
+        from app.services.default_forms import ensure_default_waiver
+
+        async with engine.begin() as conn:
+            added = await ensure_default_waiver(conn)
+        print(f"[Ryozan] Default consent waiver: {'added' if added else 'already there'}", flush=True)
+
     await _seed_step("default session types", default_session_types)
+    await _seed_step("default consent waiver", default_waiver)
     await _seed_step("POS commission base", pos_commission_base)
     await _seed_step("sent owner email attachments", sent_owner_email_attachments)
     await _seed_step("legacy scroll references", legacy_scroll_references)
@@ -586,7 +597,8 @@ async def _announce_first_run_setup() -> None:
     async with async_session() as db:
         if await setup_is_open(db):
             print(
-                f"[Ryozan] New install: open {settings.public_site_url}/setup and enter setup code {setup_code(settings)}",
+                f"[Ryozan] New install: open {settings.public_site_url}/setup#code={setup_code(settings)}"
+                f" (setup code {setup_code(settings)})",
                 flush=True,
             )
 
@@ -731,9 +743,35 @@ async def apple_app_site_association(request: Request):
     )
 
 
-# Serve uploaded files (gallery images, etc.)
+# Uploads of an install with no R2 bucket (app.services.studio_files). Private records need a signed link;
+# a missing file and a refused one look the same. Registered before the SPA catch-all.
+@app.get("/files/{key:path}", include_in_schema=False)
+@limiter.exempt
+async def studio_file(key: str, request: Request):
+    from app.services import studio_files
+    from app.services.storage import is_private_id_key
+
+    ttl = studio_files.signature_ttl(settings, key, request.url.query)
+    private = is_private_id_key(key)
+    stored = await studio_files.get(key) if not private or ttl else None
+    if stored is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    content, mime_type = stored
+    headers = {
+        "Cache-Control": "private, no-store" if private else "public, max-age=86400",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'",
+        "X-Frame-Options": "SAMEORIGIN",
+        # Email clients and the iPhone app show these from their own pages. A private file's signed,
+        # short-lived link is what keeps it private.
+        "Cross-Origin-Resource-Policy": "cross-origin",
+    }
+    if mime_type.split(";", 1)[0].strip().lower() not in studio_files.INLINE_TYPES:
+        mime_type = "application/octet-stream"
+        headers["Content-Disposition"] = "attachment"
+    return Response(content=content, media_type=mime_type, headers=headers)
+
+
 # NOTE: Local /uploads/ static mount removed (2026-03-24).
-# All file storage now uses Cloudflare R2.
 # Legacy /uploads/ avatar URLs in the DB need re-upload to work.
 
 

@@ -30,6 +30,8 @@
 	<string>Take photos of tattoo ideas, placement and finished work to send to your studio.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Open the app with Face ID when you turn on the lock.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record sound with videos you send to your studio.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save photos your studio sends you.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

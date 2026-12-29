@@ -9,11 +9,16 @@
 
 import { useEffect, useRef, useMemo, type ReactNode } from 'react'
 import type { ConversationMessage } from '../../lib/api'
+import { collectorDepositCards } from '../../lib/format'
+import { messageFiles, messageWords } from '../../lib/courierMedia'
+import { MessageMedia } from '../courier/MessageMedia'
+import { CollectorDepositCard } from '../courier/CollectorDepositCard'
 
 interface ChatThreadProps {
   messages: ConversationMessage[]
   currentUserId?: string
   currentUserIds?: string[]
+  collectorConversationId?: string
   className?: string
   loading?: boolean
   error?: boolean
@@ -32,6 +37,7 @@ interface MessageGroup {
 }
 
 interface MessageMeta {
+  booking_id?: string
   direction?: string
   from?: string
   from_email?: string
@@ -120,12 +126,6 @@ function groupMessages(messages: ConversationMessage[], currentUserIds: string[]
   return groups
 }
 
-function parseFileMeta(msg: ConversationMessage): { url: string; name: string; type: string } | null {
-  const meta = parseMessageMeta(msg)
-  if (meta && 'url' in meta) return { url: String(meta.url), name: String(meta.name || 'file'), type: String(meta.type || '') }
-  return null
-}
-
 function displayMessageContent(msg: ConversationMessage): string {
   if (msg.message_type !== 'booking_intake' || !msg.content.startsWith('Booking inquiry from')) {
     return msg.content
@@ -160,6 +160,7 @@ export default function ChatThread({
   messages,
   currentUserId,
   currentUserIds,
+  collectorConversationId,
   className,
   loading = false,
   error = false,
@@ -177,6 +178,10 @@ export default function ChatThread({
     [currentUserId, currentUserIds],
   )
   const groups = useMemo(() => groupMessages(messages, viewerIds), [messages, viewerIds])
+  const depositCards = useMemo(
+    () => collectorConversationId ? collectorDepositCards(messages) : new Map<string, string>(),
+    [collectorConversationId, messages],
+  )
 
   useEffect(() => {
     const lastMessageId = messages[messages.length - 1]?.id ?? null
@@ -255,10 +260,13 @@ export default function ChatThread({
           {/* Messages in this group */}
           <div className="msg-group-body">
             {group.messages.map((msg) => {
-              const file = parseFileMeta(msg)
-              const isImage = msg.message_type === 'image' || file?.type?.startsWith('image/')
-              const content = displayMessageContent(msg)
               const meta = parseMessageMeta(msg)
+              const files = messageFiles(msg)
+              const rawContent = displayMessageContent(msg)
+              const mediaPending = Array.isArray((meta as Record<string, unknown> | null)?.twilio_media)
+                && ((meta as Record<string, unknown>).twilio_media as unknown[]).length > 0
+              const content = files.length && !mediaPending ? messageWords(rawContent) : rawContent
+              const depositBookingId = depositCards.get(msg.id)
 
               return (
                 <div key={msg.id} className="msg-line">
@@ -267,20 +275,13 @@ export default function ChatThread({
                     <div className="msg-text">{content}</div>
                   )}
 
-                  {/* File attachment */}
-                  {file && (
-                    isImage ? (
-                      <a href={file.url} target="_blank" rel="noopener noreferrer" className="msg-image-attach">
-                        <img src={file.url} alt={file.name} />
-                      </a>
-                    ) : (
-                      <a href={file.url} target="_blank" rel="noopener noreferrer" className="msg-file-attach">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>
-                        </svg>
-                        {file.name}
-                      </a>
-                    )
+                  {collectorConversationId && depositBookingId && (
+                    <CollectorDepositCard conversationId={collectorConversationId} bookingId={depositBookingId} />
+                  )}
+
+                  {/* File attachments */}
+                  {files.length > 0 && (
+                    <div style={{ width: 'min(100%, 20rem)' }}><MessageMedia message={msg} /></div>
                   )}
 
                   {/* Delivery Status */}

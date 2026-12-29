@@ -2,7 +2,7 @@
 
 The locked @bttco/email-foundry catalog has no template for check-in codes, waiver links, or
 immediate aftercare. Like ``render_gift_card_receipt``, these renderers live beside the catalog and
-reuse its exact markup (starseed ground, panel, tiger mark or Doc Bot header, cream DO/DON'T card,
+reuse its exact markup (starseed ground, panel, studio name or Doc Bot header, cream DO/DON'T card,
 coral pill CTA, footer) without touching package bytes. Every interpolated value is escaped.
 """
 
@@ -11,7 +11,6 @@ from html import escape
 from app.services.email import placement_tips
 from app.services.email_foundry import (
     STARSEED_TILE_URL,
-    TIGER_MARK_URL,
     FoundryEmail,
     studio_address_html,
     studio_identity_fields,
@@ -68,12 +67,10 @@ def _shell(*, title: str, preheader: str, header: str, rows: str) -> str:
 </html>"""
 
 
-def _tiger_header(eyebrow: str) -> str:
+def _studio_header(eyebrow: str) -> str:
     studio = studio_identity_fields()["studio_name"]
     return (
         '<tr><td align="center" style="padding:32px 24px 20px;border-bottom:1px solid rgba(226,218,194,.12);">'
-        f'<img src="{TIGER_MARK_URL}" alt="{escape(studio, quote=True)}" width="72" '
-        'style="display:block;margin:0 auto 14px;">'
         f'<div style="font-family:{_DISPLAY_FONT};font-weight:900;font-size:19px;letter-spacing:.18em;color:#e2dac2;'
         f'text-transform:uppercase;">{escape(studio)}</div>'
         f'<div style="font-family:{_MONO_FONT};font-size:9.5px;letter-spacing:.22em;color:rgba(226,218,194,.5);'
@@ -284,7 +281,7 @@ def render_checkin_code(*, code: str) -> FoundryEmail:
         html_body=_shell(
             title="Check-in Code",
             preheader=f"{code} expires in 10 minutes.",
-            header=_tiger_header("Check-in // Code"),
+            header=_studio_header("Check-in // Code"),
             rows=rows,
         ),
     )
@@ -326,7 +323,7 @@ def render_waiver_link(
         html_body=_shell(
             title=document_title,
             preheader="About three minutes. ID, health questions, signature.",
-            header=_tiger_header("Waiver // Reminder" if reminder else "Waiver // Before your session"),
+            header=_studio_header("Waiver // Reminder" if reminder else "Waiver // Before your session"),
             rows=rows,
         ),
     )

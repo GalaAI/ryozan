@@ -3,7 +3,7 @@ import { color, font, radius, shadow, motion } from '../tokens';
 import { GrainOverlay } from './GrainOverlay';
 import type { TabItem } from './TabBar';
 
-export interface NavRailProps extends React.HTMLAttributes<HTMLElement> {
+export interface NavRailProps extends Omit<React.HTMLAttributes<HTMLElement>, 'onSelect'> {
   tabs: TabItem[];
   activeId: string;
   onSelect: (id: string) => void;

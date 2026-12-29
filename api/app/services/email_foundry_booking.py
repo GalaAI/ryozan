@@ -2,7 +2,7 @@
 
 The locked @bttco/email-foundry catalog has no template for the staff "new booking inquiry" alert. Like
 the waiver-flow renderers, this lives beside the catalog and reuses its exact markup without touching
-package bytes: it is the catalog's Booking Confirmation card (starseed ground, tiger mark header, oxblood
+package bytes: it is the catalog's Booking Confirmation card (starseed ground, studio name header, oxblood
 card stub with Booky title, spec cells, reference images, barcode and 虎 seal, state chip, coral pill,
 footer) seen from the artist's side. Colours come only from design-lock.json. Every interpolated value
 is escaped.
@@ -12,7 +12,7 @@ from datetime import date
 from html import escape
 
 from app.services.email import _format_datetime_shop, _format_time_12hr
-from app.services.email_foundry import TIGER_MARK_URL, FoundryEmail, studio_identity_fields
+from app.services.email_foundry import FoundryEmail, studio_identity_fields
 from app.services.email_foundry_waiver import (
     _BODY_FONT,
     _DISPLAY_FONT,
@@ -34,12 +34,10 @@ _CORAL = "#d38a68"
 
 
 def _header(eyebrow: str) -> str:
-    """Tiger mark header exactly as the catalog templates draw it."""
+    """Studio name header as the catalog templates draw it."""
     studio = studio_identity_fields()["studio_name"]
     return (
         '<tr><td align="center" style="padding:34px 24px 22px;border-bottom:1px solid #2a2316;">'
-        f'<img src="{TIGER_MARK_URL}" alt="{escape(studio, quote=True)}" width="72" '
-        'style="display:block;margin:0 auto 14px;">'
         f'<div style="font-family:{_DISPLAY_FONT};font-weight:900;font-size:19px;letter-spacing:.18em;'
         f'color:{_WORDMARK};text-transform:uppercase;">{escape(studio.upper())}</div>'
         f'<div style="font-family:{_MONO_FONT};font-size:9.5px;letter-spacing:.22em;color:rgba(226,218,194,.5);'

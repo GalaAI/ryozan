@@ -872,7 +872,7 @@ class BookingSchedulerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kwargs["reply_to"], "client@example.test")
         self.assertEqual(kwargs["tags"], ["booking-artist-alert"])
         self.assertIn("starseed-tile.png", html)
-        self.assertIn("tiger-mark.png", html)
+        self.assertNotIn("tiger-mark", html)
         self.assertIn("Booking Request // New", html)
         self.assertIn("ref=BKG-ACTIONS&amp;action=accept", html)
         self.assertIn("ref=BKG-ACTIONS&amp;action=reject", html)

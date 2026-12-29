@@ -3,6 +3,7 @@
  * email marketing preferences, and account info.
  */
 
+import { REWARDS_VISIBLE } from '../../lib/hidden-areas'
 import { useState, useEffect, useCallback, type FormEvent } from 'react'
 import { useAuthStore } from '../../stores/auth'
 import { auth, users, googleAuth, plaid, notificationPreferences, ApiError } from '../../lib/api'
@@ -624,10 +625,12 @@ export default function SettingsPage() {
               <input type="checkbox" checked={emailMessages} onChange={(e) => setEmailMessages(e.target.checked)} />
               New messages
             </label>
-            <label className="form-checkbox-label">
-              <input type="checkbox" checked={emailQuests} onChange={(e) => setEmailQuests(e.target.checked)} />
-              Quest rewards and challenges
-            </label>
+            {REWARDS_VISIBLE ? (
+              <label className="form-checkbox-label">
+                <input type="checkbox" checked={emailQuests} onChange={(e) => setEmailQuests(e.target.checked)} />
+                Quest rewards and challenges
+              </label>
+            ) : null}
 
             <h3 style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.5rem', marginTop: '1rem' }}>Push</h3>
             <label className="form-checkbox-label">
@@ -638,10 +641,12 @@ export default function SettingsPage() {
               <input type="checkbox" checked={pushMessages} onChange={(e) => setPushMessages(e.target.checked)} />
               New messages
             </label>
-            <label className="form-checkbox-label">
-              <input type="checkbox" checked={pushQuests} onChange={(e) => setPushQuests(e.target.checked)} />
-              Quest rewards and challenges
-            </label>
+            {REWARDS_VISIBLE ? (
+              <label className="form-checkbox-label">
+                <input type="checkbox" checked={pushQuests} onChange={(e) => setPushQuests(e.target.checked)} />
+                Quest rewards and challenges
+              </label>
+            ) : null}
 
             <button
               type="button"

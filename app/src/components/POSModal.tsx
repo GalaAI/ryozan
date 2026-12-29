@@ -14,6 +14,7 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import {
+  ApiError,
   pos,
   giftCards,
   bookings as bookingsApi,
@@ -25,6 +26,7 @@ import {
   type GiftCardRedeemResponse,
 } from '../lib/api'
 import { customerPrice } from '../lib/format'
+import { studioTimeZone } from '../hooks/useStudioSettings'
 
 /* ── Types ─────────────────────────────── */
 
@@ -392,21 +394,45 @@ export default function POSModal({ open, onClose, preselectedBooking, initialMod
     }
   }
 
+  /**
+   * True when the sale is in today's list after all. Pressing twice records the
+   * cash twice, so look before asking anyone to press again.
+   */
+  const cashSaleWasSaved = async (note: string, pressedAt: number): Promise<boolean> => {
+    const day = new Date(pressedAt).toLocaleDateString('en-CA', { timeZone: studioTimeZone() })
+    return (await pos.transactions({ date: day })).some((sale) => sale.notes === note)
+  }
+
   const handleConfirmCash = async () => {
+    const amountCents = Math.round(customerAmount * 100)
+    const pressedAt = Date.now()
+    // The sale number names this press, so another sale of the same amount is never taken for it.
+    const note = `Deposited to safe as contractor contribution. Sale ${crypto.randomUUID().slice(0, 8)}`
+    setError('')
     setIsCreating(true)
     try {
       await pos.record({
-        amount_cents: Math.round(customerAmount * 100),
+        amount_cents: amountCents,
         commission_base_cents: Math.round(numericAmount * 100),
         payment_method: 'cash',
         processor: 'manual',
         booking_id: selectedBooking?.id || null,
         client_name: clientName || (selectedBooking?.resolved_name || selectedBooking?.client_name) || null,
         description: description || (selectedBooking?.description) || 'Cash payment',
-        notes: 'Deposited to safe as contractor contribution',
+        notes: note,
       })
-    } catch {
-      // Record failed but don't block the flow — cash was already collected
+    } catch (err: unknown) {
+      // 408 is this app giving up on waiting, so the sale may still be saved.
+      const refused = err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408
+      const saved = refused ? false : await cashSaleWasSaved(note, pressedAt).catch(() => false)
+      if (!saved) {
+        const why = refused
+          ? `This cash sale was not recorded: ${err.message}`
+          // Missing from the list is not proof: a slow save can still land after this look.
+          : 'No answer, so this cash sale may not be recorded. Check the sales list before you press Confirm again.'
+        setError(why)
+        return
+      }
     } finally {
       setIsCreating(false)
     }
@@ -692,8 +718,8 @@ export default function POSModal({ open, onClose, preselectedBooking, initialMod
               <p className="pos-cash-note">
                 Cash will be recorded and deposited to the safe as a contractor contribution.
               </p>
-              <button className="btn btn-primary pos-charge-btn" onClick={handleConfirmCash}>
-                Confirm Cash Payment
+              <button className="btn btn-primary pos-charge-btn" onClick={handleConfirmCash} disabled={isCreating}>
+                {isCreating ? 'Recording...' : 'Confirm Cash Payment'}
               </button>
             </div>
           )}

@@ -17,8 +17,11 @@ assemble them (or invent them) at the call site.
 
 | Screen export | Covers |
 |---|---|
-| `PortalShell` | phone frame: scrolling page, agent FAB, tab bar, sheet positioning |
-| `HomeScreen` | home for both roles: header, session pass, tiles, Gala line, today list |
+| `PortalShell` | phone frame: scrolling page, `MenuDock`, sheet positioning |
+| `HomeScreen` | home for both roles: header, session pass, tiles, Gala line, today list. Give it `deck` and the pass becomes the first card of one deck |
+| `CardDeck` | sideways deck: swipe, arrow keys or the two buttons, next card shows at the edge, "1 of N" |
+| `DeckCard` | the closed front of a card. Same parts in the same order; `look` gives it the look of the work it belongs to (Huddl, Courier, Hustl, Codex, Club, House) |
+| `MenuDock` | the one-line dock `PortalShell` draws: Menu opens the tabs as a list with a few plain words each, and the page's agent is asked on the right. Replaces the tab bar and the floating agent mark on the phone |
 | `BookingSheet` | staff quick-book: name, time, sesh type, artist, commit |
 | `AgentChatSheet` | agent header, transcript, curated starters, composer slot |
 | `DesktopShell` | tablet/desktop frame: nav rail, topbar, main, context pane |

@@ -36,11 +36,10 @@ import httpx
 from sqlalchemy import or_, select
 
 from app.constants.timezones import shop_timezone
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.routes import ROUTES
 from app.services.email_foundry import (
     STARSEED_TILE_URL,
-    TIGER_MARK_URL,
     FoundryEmail,
     render_foundry_email,
     studio_address_html,
@@ -162,8 +161,7 @@ def _email_head() -> str:
 
 def _build_header(subtitle: str) -> str:
     """
-    Shared email header — logo served from this deployment (works in all clients),
-    shop name in KC Tallboy with Oswald / Arial Narrow fallbacks.
+    Shared email header: the shop name in KC Tallboy with Oswald / Arial Narrow fallbacks.
     """
     return f"""
   <!-- ══ HEADER ══════════════════════════════════════════════════ -->
@@ -171,15 +169,6 @@ def _build_header(subtitle: str) -> str:
     <td style="background:linear-gradient(180deg,#1a1810 0%,#121312 100%);
                text-align:center;padding:36px 24px 24px;
                border-bottom:1px solid rgba(250,174,21,0.25);">
-      <!-- Logo circle -->
-      <div style="display:inline-block;width:76px;height:76px;
-                  border-radius:50%;border:2px solid #faae15;
-                  overflow:hidden;background:#1a1810;margin-bottom:16px;">
-        <img src="{TIGER_MARK_URL}"
-             alt="{_studio_name_html()}"
-             width="76" height="76"
-             style="display:block;border-radius:50%;object-fit:cover;">
-      </div>
       <!-- Shop name -->
       <h1 style="margin:0 0 6px;font-size:22px;letter-spacing:4px;
                  color:#faae15;font-family:'KC Tallboy','Oswald','Arial Narrow',sans-serif;
@@ -915,6 +904,16 @@ async def _send_via_resend(
     except Exception as exc:
         logger.error("Resend send failed to %s: %s", to, exc)
         return False, None, str(exc)[:200]
+
+
+def email_ready(settings: Settings | None = None) -> bool:
+    """True when this install has a way to send email. Screens say so instead of promising mail that never leaves."""
+    current = settings or get_settings()
+    return bool(
+        (current.SENDGRID_API_KEY or "").strip()
+        or (current.RESEND_API_KEY or "").strip()
+        or (current.SMTP_USER and current.SMTP_PASSWORD)
+    )
 
 
 async def _send_via_smtp(
@@ -2138,9 +2137,9 @@ def build_quote_email_html(
 <tr><td align="center" style="padding:32px 16px;">
 <table width="600" cellpadding="0" cellspacing="0" style="background-color:#1a1b1a;border-radius:12px;overflow:hidden;">
 
-<!-- Logo -->
+<!-- Shop name -->
 <tr><td style="padding:24px 32px;text-align:center;border-bottom:1px solid rgba(250,174,21,0.15);">
-    <img src="{TIGER_MARK_URL}" alt="{_studio_name_html()}" width="60" style="border-radius:50%;">
+    <div style="font-family:'KC Tallboy',Oswald,'Arial Narrow',sans-serif;font-size:20px;letter-spacing:3px;color:#faae15;text-transform:uppercase;">{_studio_name_html(upper=True)}</div>
 </td></tr>
 
 <!-- Content -->
@@ -2946,7 +2945,6 @@ def build_scroll_request_html(
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#191a19" style="max-width:600px;width:100%;table-layout:fixed;background-color:#191a19;border:1px solid #3a301e;border-radius:16px;">
 
   <tr><td align="center" style="padding:34px 24px 22px;border-bottom:1px solid #2a2316;">
-    <img src="{TIGER_MARK_URL}" alt="{_studio_name_html()}" width="72" style="display:block;margin:0 auto 14px;">
     <div class="foundry-shop-name" style="font-family:'Poppins','Arial Black','Helvetica Neue',Arial,sans-serif;font-weight:900;font-size:19px;line-height:1.25;letter-spacing:.18em;color:#c8a15e;text-transform:uppercase;overflow-wrap:anywhere;">{_studio_name_html(upper=True)}</div>
     <div style="font-family:'JetBrains Mono','Courier New',Courier,monospace;font-size:9.5px;letter-spacing:.22em;color:rgba(232,223,207,.5);text-transform:uppercase;padding-top:8px;">{eyebrow}</div>
   </td></tr>

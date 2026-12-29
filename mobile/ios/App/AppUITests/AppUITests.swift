@@ -40,12 +40,23 @@ final class AppUITests: XCTestCase {
         signIn("founder@example.com")
         picture("10-home-owner")
         for (index, place) in ["Books", "Inbox", "Hub"].enumerated() {
-            let tab = button(place)
-            guard tab.waitForExistence(timeout: 5), tab.isHittable else { continue }
-            tab.tap()
-            sleep(2)
+            let menu = button(startingWith: "Menu")
+            if !menu.waitForExistence(timeout: 10) { stop("No Menu") }
+            menu.tap()
+            let item = button(startingWith: place)
+            if !item.waitForExistence(timeout: 5) { stop("No \(place) in Menu") }
+            if index == 0 { picture("10b-menu-owner") }
+            item.tap()
+            sleep(4)
             picture("\(11 + index)-\(place.lowercased())-owner")
         }
+        web.swipeUp()
+        let website = button("Your website")
+        if !website.waitForExistence(timeout: 10) { stop("No website button") }
+        website.tap()
+        if !words("Your website").waitForExistence(timeout: 20) { stop("The website builder did not open") }
+        sleep(3)
+        picture("14-website-owner")
     }
 
     // MARK: Steps
@@ -109,6 +120,10 @@ final class AppUITests: XCTestCase {
     /// The design system sets labels in capitals, and that is what the phone reads out.
     private func button(_ label: String) -> XCUIElement {
         web.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", label)).firstMatch
+    }
+
+    private func button(startingWith label: String) -> XCUIElement {
+        web.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", label)).firstMatch
     }
 
     private func words(_ label: String) -> XCUIElement {

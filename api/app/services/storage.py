@@ -1,8 +1,10 @@
 """
-File storage service — Cloudflare R2 (S3-compatible).
+File storage service — Cloudflare R2 (S3-compatible), or the studio's own database.
 
 All media (avatars, portfolios, flash sheets, references, waivers)
-is stored in the R2 bucket named by R2_BUCKET_NAME.
+is stored in the R2 bucket named by R2_BUCKET_NAME. An install with no bucket
+keeps the same files in its database instead (app.services.studio_files), under
+the same keys and the same privacy rules, so uploads work before anything is connected.
 
 All functions follow the never-raise pattern — returns None on failure,
 logs the error. This keeps callers simple (check for None, handle gracefully).
@@ -18,6 +20,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 import httpx
 
 from app.core.config import get_settings
+from app.services import studio_files
 
 logger = logging.getLogger("ryozan.storage")
 
@@ -59,7 +62,7 @@ async def upload_file(
     folder_path: str,
 ) -> str | None:
     """
-    Upload a file to Cloudflare R2.
+    Upload a file to Cloudflare R2, or to the studio's database when no bucket is set up.
 
     Args:
         file_bytes: Raw file content
@@ -71,6 +74,11 @@ async def upload_file(
         Public URL on success, None on failure.
         Never raises.
     """
+    settings = get_settings()
+    if studio_files.in_use(settings):
+        object_key = f"{folder_path.strip('/')}/{filename}"
+        stored = await studio_files.put(object_key, file_bytes, mime_type)
+        return studio_files.public_url(settings, object_key) if stored else None
     return await _upload_r2(file_bytes, filename, mime_type, folder_path)
 
 
@@ -80,6 +88,12 @@ async def delete_file(url: str, *, allowed_prefix: str | None = None) -> bool:
 
     Returns True on success, False on failure. Never raises.
     """
+    stored_key = studio_files.key_from_url(get_settings(), url)
+    if stored_key:
+        if allowed_prefix and not stored_key.startswith(f"{allowed_prefix.strip('/')}/"):
+            logger.warning("Delete rejected because the file is outside the allowed prefix")
+            return False
+        return await studio_files.remove(stored_key)
     hostname = (urlsplit(url).hostname or "").lower()
     if hostname.endswith(".r2.cloudflarestorage.com") or hostname.endswith(".r2.dev") or _is_r2_custom_domain(url):
         if allowed_prefix:
@@ -91,6 +105,16 @@ async def delete_file(url: str, *, allowed_prefix: str | None = None) -> bool:
         return await _delete_r2(url)
     logger.warning("Unknown storage URL, cannot delete: %s", url[:100])
     return False
+
+
+async def delete_object(key: str) -> bool:
+    """Delete an object by its key from whichever store this install uses. Never raises."""
+    settings = get_settings()
+    if studio_files.in_use(settings):
+        return await studio_files.remove(key)
+    bucket = (settings.R2_BUCKET_NAME or "").strip()
+    host = f"https://{settings.R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+    return await _delete_r2(f"{host}/{bucket}/{quote(key, safe='/-_.~')}")
 
 
 def _is_r2_custom_domain(url: str) -> bool:
@@ -270,6 +294,8 @@ def _r2_object_key(url: str) -> str | None:
 def _r2_public_url(object_key: str) -> str:
     """The reference upload_file has always returned for an object key."""
     settings = get_settings()
+    if studio_files.in_use(settings):
+        return studio_files.public_url(settings, object_key)
     if settings.R2_PUBLIC_DOMAIN:
         return f"https://{settings.R2_PUBLIC_DOMAIN}/{object_key}"
     bucket = (settings.R2_BUCKET_NAME or "").strip()
@@ -297,6 +323,9 @@ PRIVATE_ID_PREFIXES = ("waivers/", "signatures/")
 # the PDF names (.id/.noid) record only whether the ID image is embedded, privacy comes from the prefix.
 _SCROLL_ID_ROOT = "scrolls/"
 SCROLL_PUBLIC_ROOT = "scrolls-public/"
+# Photos and videos sent in a conversation (courier/threads/<conversation id>/<uploader id>/...). Only the people in
+# that conversation get a short-lived signed link, issued when they read it (app.services.courier_uploads).
+COURIER_PRIVATE_ROOT = "courier/threads/"
 SCROLL_ID_PDF_FILENAME = "artist-scroll.id.pdf"
 SCROLL_NOID_PDF_FILENAME = "artist-scroll.noid.pdf"
 _SCROLL_ID_MARKER = ".id"
@@ -309,10 +338,10 @@ UPLOAD_PROOF_SECONDS = 3600
 
 
 def is_private_id_key(object_key: str) -> bool:
-    """True when an R2 key holds, or may hold, a government ID or a signature and must never be public."""
+    """True when an R2 key holds an ID, a signature or a client's own photo and must never be public."""
     if not object_key or ".." in object_key.split("/"):
         return False
-    return object_key.startswith((*PRIVATE_ID_PREFIXES, _SCROLL_ID_ROOT))
+    return object_key.startswith((*PRIVATE_ID_PREFIXES, _SCROLL_ID_ROOT, COURIER_PRIVATE_ROOT))
 
 
 def public_scroll_prefix(private_prefix: str) -> str:
@@ -350,6 +379,9 @@ def _r2_key_from_reference(reference: str) -> str | None:
     return None. Never logs, because the reference names a person's ID.
     """
     settings = get_settings()
+    stored_key = studio_files.key_from_url(settings, reference)
+    if stored_key:
+        return stored_key
     bucket = (settings.R2_BUCKET_NAME or "").strip()
     account_id = (settings.R2_ACCOUNT_ID or "").strip().lower()
     if not bucket:
@@ -480,6 +512,8 @@ def _clamp_expires(expires_seconds: int) -> int:
 
 def _presign_object(object_key: str, expires: int, *, now: datetime | None) -> str | None:
     settings = get_settings()
+    if studio_files.in_use(settings):
+        return studio_files.signed_url(settings, (object_key or "").lstrip("/"), expires, now=now)
     bucket = (settings.R2_BUCKET_NAME or "").strip()
     if not (settings.R2_ACCOUNT_ID and settings.R2_ACCESS_KEY_ID and settings.R2_SECRET_ACCESS_KEY and bucket):
         logger.warning("R2 presign unavailable because credentials or the bucket name are incomplete")
@@ -505,6 +539,9 @@ async def fetch_object(object_key: str) -> bytes | None:
     Works for private and public keys alike. Returns None when R2 is not configured, the object is
     missing or the read fails. Never raises, never logs the key.
     """
+    if studio_files.in_use(get_settings()):
+        stored = await studio_files.get((object_key or "").lstrip("/"))
+        return stored[0] if stored else None
     url = presign_get_url(object_key, 120)
     if not url:
         return None
@@ -518,6 +555,22 @@ async def fetch_object(object_key: str) -> bytes | None:
         logger.error("R2 read failed: HTTP %s", response.status_code)
         return None
     return response.content
+
+
+async def stored_response(url: str | None) -> httpx.Response | None:
+    """
+    The answer GET /files/ would give for one of this install's own database files, without a request to itself.
+
+    None for every other URL, so a caller that downloads media writes `await stored_response(url) or await
+    client.get(url)`. The caller has already decided this URL may be read, so no signature is asked for.
+    """
+    key = studio_files.key_from_url(get_settings(), url or "")
+    if not key:
+        return None
+    stored = await studio_files.get(key)
+    if not stored:
+        return httpx.Response(404)
+    return httpx.Response(200, content=stored[0], headers={"content-type": stored[1]})
 
 
 # Only the public walk-in upload writes here, so only these keys can come back as an upload capability.
@@ -544,6 +597,13 @@ def verified_upload_key(reference: str | None, *, now: datetime | None = None) -
     if not reference or not isinstance(reference, str):
         return None
     settings = get_settings()
+    if studio_files.in_use(settings):
+        text = reference.strip()
+        stored_key = studio_files.key_from_url(settings, text)
+        if not stored_key or not stored_key.startswith(UPLOAD_ID_PREFIX) or stored_key == UPLOAD_ID_PREFIX:
+            return None
+        ttl = studio_files.signature_ttl(settings, stored_key, urlsplit(text).query, now=now)
+        return stored_key if ttl == UPLOAD_PROOF_SECONDS else None
     bucket = (settings.R2_BUCKET_NAME or "").strip()
     account_id = (settings.R2_ACCOUNT_ID or "").strip()
     access_key = settings.R2_ACCESS_KEY_ID or ""
@@ -667,7 +727,7 @@ def signed_id_fields(data: dict, expires_seconds: int = 300, *, _depth: int = 0)
 # Folders on our bucket that hold one person's records. Waivers (IDs, signatures, packets) have no
 # per-person folder. Signatures, Scrolls and uploaded documents sit under the owner's user id:
 # signatures/<id>/, scrolls/<id>/<submission>/, scrolls/<category>/<id>/, documents/<id>/.
-PRIVATE_PREFIXES = ("waivers/", "signatures/", "scrolls/", "documents/")
+PRIVATE_PREFIXES = ("waivers/", "signatures/", "scrolls/", "documents/", COURIER_PRIVATE_ROOT)
 
 
 class UnauthorizedReferenceError(ValueError):

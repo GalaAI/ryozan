@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { createPortal } from 'react-dom'
 import { useGSAP } from '@gsap/react'
 import { gsap } from 'gsap'
-import { AccountMenu, ActionCard, AgentChatSheet, AgentTools, Button, HomeScreen, IconButton, PageTitle as SharedPageTitle, PortalShell, ReceiptBlock, SectionLabel, SessionPass, type AgentActionCard, type ChatLine, type ScheduleEntry, type TabItem } from '@ryozan/ui'
+import { AccountMenu, ActionCard, AgentChatSheet, AgentTools, Button, HomeScreen, IconButton, MediaTray, PageTitle as SharedPageTitle, PortalShell, ReceiptBlock, SectionLabel, SessionPass, type AgentActionCard, type ChatLine, type ScheduleEntry, type TabItem } from '@ryozan/ui'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   artists as artistsApi,
@@ -17,6 +17,7 @@ import {
   quests as questsApi,
   rewards as rewardsApi,
   users as usersApi,
+  waiver as waiverApi,
   ApiError,
   type ArtistDetail,
   type Booking,
@@ -29,6 +30,7 @@ import {
   type RewardInventory,
   type User,
   type UserMembership,
+  type WaiverListItem,
 } from '../../lib/api'
 import { dynamicRoutes, ROUTES } from '../../lib/routes'
 import { isAdminRole, isArtistPlusRole } from '../../lib/roles'
@@ -41,7 +43,16 @@ import ArtistDepositActivity from '../../components/ArtistDepositActivity'
 import FlashManager, { type FlashStage } from './FlashManager'
 import { CourierBookingInquiryCard } from './CourierLayout'
 import BookingApprovalPanel from '../../components/courier/BookingApprovalPanel'
-import { requestedBookingSlots, formatRequestedSlot, isApprovableStatus, canApproveBooking } from '../../lib/format'
+import { requestedBookingSlots, formatRequestedSlot, isApprovableStatus, canApproveBooking, collectorDepositCards } from '../../lib/format'
+import { useCollectorHomeOffer } from '../../lib/useCollectorHomeOffer'
+import { CollectorDepositCard } from '../../components/courier/CollectorDepositCard'
+import { REWARDS_VISIBLE } from '../../lib/hidden-areas'
+import { dayName, lastWords, nextSession, requestsToAnswer, unreadThreads } from '../../lib/homeDeck'
+import { collectorHomeBookingAction } from '../../lib/collectorHomeBookingAction'
+import { MediaButton } from '../../components/courier/MediaButton'
+import { MessageMedia } from '../../components/courier/MessageMedia'
+import { mediaMessage, mediaPreview, messageFiles, messageWords } from '../../lib/courierMedia'
+import { useMediaPicker, MediaUploadError, type MediaPicker } from '../../lib/useMediaPicker'
 import AgentEvolutionStudio from '../../components/AgentEvolutionStudio'
 import { BRAND } from '../../lib/brand'
 import { isNativeApp, publicOrigin } from '../../lib/app-origin'
@@ -97,10 +108,14 @@ interface GenesisProfile {
   sprite: string
 }
 
+/** Links to waivers and documents arrive under any of these names. */
+const PAPER_PANELS = ['codex', 'assets', 'waivers']
+
 interface MobilePortalHomeProps {
   role: PortalRole
   bookings: Booking[]
-  unreadCount: number
+  conversations: Conversation[]
+  messagesFailed: boolean
   loading: boolean
   loadError: boolean
 }
@@ -327,70 +342,74 @@ function conversationPreview(conversation: Conversation) {
   if (inquiry && inquiry !== '[redacted note]') return inquiry
 
   const message = conversation.last_message?.content?.trim()
-  if (message && message !== '[redacted note]') return message
+  if (message && message !== '[redacted note]') return mediaPreview(message)
 
   return conversation.booking_context
     ? 'Open the booking inquiry for details'
     : 'Message preview unavailable in this local copy'
 }
 
-function MercuryConversationCard({ conversation, messages }: { conversation: Conversation; messages: ConversationMessage[] }) {
-  const title = conversationTitle(conversation)
-  const context = conversation.booking_context
-  const [referencePreview, setReferencePreview] = useState<string | null>(null)
-  const meta = context?.reference_code
-    ? `${context.reference_code}${context.artist_name ? ` · ${context.artist_name}` : ''}`
-    : conversation.channel_context?.channel || 'Courier thread'
+function newLineId(prefix: string) {
+  return `${prefix}-${Date.now()}`
+}
 
-  useEffect(() => {
-    if (!referencePreview) return
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setReferencePreview(null)
-    }
-    window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [referencePreview])
-
+/** A message's words, then its photos and videos. */
+function MessageBody({ message, hasCard = false }: {
+  message: ConversationMessage
+  /** Something else already shows for this message, so an empty one needs no stand-in line. */
+  hasCard?: boolean
+}) {
+  const hasFiles = messageFiles(message).length > 0
+  const words = hasFiles ? messageWords(message.content) : message.content
   return (
     <>
-      <section className={`ryozan-mercury-thread-card${context ? ' ryozan-mercury-thread-card--booky' : ''}`} aria-label={`${title} Courier thread`}>
-        <header>
-          <strong>{title}</strong>
-          <small>{meta}</small>
-        </header>
-        {context ? (
-          <CourierBookingInquiryCard
-            booking={null}
-            context={context}
-            threadName={title}
-            participantCount={conversation.participant_count}
-            loading={false}
-            onOpenImage={setReferencePreview}
-          />
-        ) : null}
-        <div className="ryozan-mercury-thread-card__messages">
-          {messages.filter((message) => message.message_type !== 'booking_intake').length ? messages.filter((message) => message.message_type !== 'booking_intake').map((message) => (
-            <article key={message.id}>
-              <header>
-                <strong>{message.sender_name || 'Ryozan'}</strong>
-                <time>{shortTime(message.created_at)}</time>
-              </header>
-              <p>{message.content || 'Attachment or action card'}</p>
-            </article>
-          )) : context ? null : <p className="ryozan-mercury-thread-card__empty">No messages are in this thread yet.</p>}
-        </div>
-      </section>
-      {referencePreview ? createPortal(
-        <div className="ryozan-mercury-reference-viewer" role="dialog" aria-modal="true" aria-label="Full-resolution booking reference" onClick={() => setReferencePreview(null)}>
-          <button type="button" onClick={() => setReferencePreview(null)} aria-label="Close reference viewer">&times;</button>
-          <div onClick={(event) => event.stopPropagation()}>
-            <img src={referencePreview} alt="Full-resolution booking reference" />
-          </div>
-        </div>,
-        document.body,
-      ) : null}
+      {words ? <p>{words}</p> : hasFiles || hasCard ? null : <p>Attachment or action card</p>}
+      <MessageMedia message={message} />
     </>
   )
+}
+
+const APPROVER_ROLES = new Set(['assistant', 'admin', 'founder', 'artist'])
+
+/** The person reading a thread as shop staff. Clients have none. */
+interface ThreadStaff {
+  role: string
+  id: string | null | undefined
+}
+
+/**
+ * The booking behind a request thread, for staff who can approve it. Its
+ * requested options are the approval card's time buttons. A tap only picks the
+ * time; nothing reaches the collector until "Approve" is tapped.
+ */
+function useThreadApproval(context: Conversation['booking_context'], staff: ThreadStaff | undefined) {
+  const mayApprove = Boolean(context?.id && staff && APPROVER_ROLES.has(staff.role) && isApprovableStatus(context.status))
+  const [booking, setBooking] = useState<Booking | null>(null)
+  const [approvedHere, setApprovedHere] = useState(false)
+  useEffect(() => {
+    if (!mayApprove || !context?.id) return
+    let cancelled = false
+    bookingsApi.get(context.id)
+      .then((loaded) => { if (!cancelled) setBooking(loaded) })
+      .catch(() => undefined)
+    return () => { cancelled = true }
+  }, [mayApprove, context?.id])
+  const shown = Boolean(booking && staff
+    && canApproveBooking(staff.role, staff.id, booking.artist_id)
+    && (approvedHere || (isApprovableStatus(booking.status) && booking.deposit_authorization_status !== 'authorized')))
+  return {
+    booking,
+    panel: shown && booking ? (
+      <BookingApprovalPanel
+        booking={booking}
+        bare
+        onApproved={(result) => {
+          setApprovedHere(true)
+          setBooking(result.booking)
+        }}
+      />
+    ) : null,
+  }
 }
 
 function HeraldMark() {
@@ -439,16 +458,19 @@ function PortalMotion({
       return
     }
 
+    // The whole stagger is capped, so a long page (many sections) moves in
+    // the same total time as a short one instead of trickling in for seconds.
+    const staggerEach = (budget: number) => Math.min(0.04, budget / Math.max(1, elements.length - 1))
+
     if (exiting) {
       gsap.timeline({ defaults: { overwrite: 'auto' }, onComplete: onExitComplete })
         .set(elements, { willChange: 'transform,opacity' })
         .to([...elements].reverse(), {
-          y: 34,
-          rotation: (index) => index % 2 === 0 ? 0.7 : -0.7,
+          y: 18,
           autoAlpha: 0,
-          duration: 0.26,
+          duration: 0.16,
           ease: 'power2.in',
-          stagger: 0.035,
+          stagger: staggerEach(0.08),
         })
       return
     }
@@ -456,15 +478,14 @@ function PortalMotion({
     gsap.timeline({ defaults: { overwrite: 'auto' } })
       .set(elements, { willChange: 'transform,opacity' })
       .fromTo(elements, {
-        y: 56,
+        y: 28,
         autoAlpha: 0,
       }, {
         y: 0,
         autoAlpha: 1,
-        duration: 0.725,
-        delay: 0.055,
+        duration: 0.44,
         ease: 'power3.out',
-        stagger: 0.065,
+        stagger: staggerEach(0.2),
       })
       .set(elements, { clearProps: 'transform,opacity,visibility,willChange' })
   }, { scope, dependencies: [motionKey, exiting, onExitComplete], revertOnUpdate: true })
@@ -681,6 +702,34 @@ function shortTime(value: string): string {
   return new Date(value).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 }
 
+function daysAgo(date: Date, now: Date): number {
+  const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  return Math.round((start(now) - start(date)) / 86_400_000)
+}
+
+// Thread list stamp, the way a messages app reads: today shows the time,
+// yesterday says so, this week shows the weekday, older shows the date.
+// A bare time on a months-old thread read as if it came in today.
+function listTime(value: string, now = new Date()): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const days = daysAgo(date, now)
+  if (days <= 0) return shortTime(value)
+  if (days === 1) return 'Yesterday'
+  if (days < 7) return date.toLocaleDateString('en-US', { weekday: 'short' })
+  if (date.getFullYear() === now.getFullYear()) return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+// Message stamp inside a thread: the time alone for today, date and time otherwise.
+function messageTime(value: string, now = new Date()): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  if (daysAgo(date, now) <= 0) return shortTime(value)
+  const sameYear = date.getFullYear() === now.getFullYear()
+  return `${date.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })}, ${shortTime(value)}`
+}
+
 function monthCells(date: Date): Array<{ key: string; day: number; inMonth: boolean }> {
   const year = date.getFullYear()
   const month = date.getMonth()
@@ -709,6 +758,7 @@ function DailyDebriefCard({ dateLabel, bookings }: { dateLabel: string; bookings
 
   return (
     <ReceiptBlock
+      className="huddl-paper"
       eyebrow="Daily debrief"
       headline={dateLabel}
       accent="var(--portal-agent-accent)"
@@ -718,10 +768,7 @@ function DailyDebriefCard({ dateLabel, bookings }: { dateLabel: string; bookings
         { label: 'Deposits', value: `$${paidDeposits.toLocaleString('en-US')} paid`, valueColor: paidDeposits > 0 ? 'var(--sig-ok)' : undefined },
       ]}
       note={summary}
-      style={{
-        background: 'linear-gradient(160deg,rgba(var(--portal-agent-rgb),.11),rgba(26,27,26,.98) 56%)',
-        boxShadow: '0 0 26px -8px rgba(var(--portal-agent-rgb),.34), 0 18px 38px -22px rgba(0,0,0,.9)',
-      }}
+      style={{ boxShadow: 'var(--shadow-lift)' }}
     >
       {bookings.length ? (
         <div style={{ display: 'flex', flexDirection: 'column', borderTop: '1px solid rgba(var(--portal-agent-rgb),.24)' }}>
@@ -816,7 +863,7 @@ function OptionsWorkflowCard({ onNavigate, isFounderOrAdmin, canManageConnection
   canManageConnections: boolean
 }) {
   const options = [
-    { id: 'augmentz' as const, label: 'Augmentz', detail: isFounderOrAdmin ? 'Clover, Mercury + Plaid, Google Business, Drive / Dropbox.' : 'Founder and admin commerce rails.', available: isFounderOrAdmin },
+    { id: 'augmentz' as const, label: 'Augmentz', detail: isFounderOrAdmin ? 'Mercury + Plaid, Google Business, Drive / Dropbox.' : 'Founder and admin commerce rails.', available: isFounderOrAdmin },
     { id: 'connections' as const, label: 'Connections', detail: 'Stripe, Google, Pinterest, and Ryozan Email.', available: canManageConnections },
     { id: 'tools' as const, label: 'Tools', detail: 'Daily, sesh, booking, communication, socials, and gallery controls.', available: true },
     { id: 'email-foundry' as const, label: 'Email Foundry', detail: 'Templates, scheduling, merge fields, and governed outbox.', available: isFounderOrAdmin },
@@ -1000,7 +1047,7 @@ function CodexWorkflowCard() {
       <header><span>Document library</span><strong>Codex</strong></header>
       <div className="ryozan-mobile-codex ryozan-hub-workflow-codex">
         <Suspense fallback={<div className="ryozan-portal-empty-card">Loading Codex</div>}>
-          <ScrollsPanel />
+          <ScrollsPanel initialCategory="waivers" />
         </Suspense>
       </div>
     </section>
@@ -1008,7 +1055,7 @@ function CodexWorkflowCard() {
 }
 
 const ARTIST_TOUR_STEPS = [
-  { selector: '[data-tour="flash"]', eyebrow: '1 of 4', title: 'Publish flash sheets', body: 'Upload one full sheet. Xar lists the visible designs and publishes the sheet to your Flash Wall.' },
+  { selector: '[data-tour="flash"]', eyebrow: '1 of 4', title: 'Publish flash sheets', body: 'Upload one full sheet. Each design is found and listed on your Flash Wall.' },
   { selector: '[data-tour="pos"]', eyebrow: '2 of 4', title: 'Take a payment', body: 'Open checkout for a card, QR, cash, saved collector, or invoice flow.' },
   { selector: '[data-tour="codex"]', eyebrow: '3 of 4', title: 'Find shop records', body: 'Codex holds your assigned Scroll, waivers, client records, and shop documents.' },
   { selector: '[data-tour="profile"]', eyebrow: '4 of 4', title: 'Keep your page current', body: 'Your bio, specialties, socials, gallery, and live artist page all start here.' },
@@ -1039,15 +1086,6 @@ function ArtistPortalTour({ onClose, onOpenScroll }: { onClose: () => void; onOp
             : <button type="button" onClick={onOpenScroll}>Preview Artist Scroll</button>}
         </div>
       </aside>
-    </div>
-  )
-}
-
-function MercuryThreadLoading({ title }: { title: string }) {
-  return (
-    <div className="ryozan-mercury-thread-loading" role="status" aria-live="polite">
-      <MercuryMark />
-      <em>Opening {title}</em>
     </div>
   )
 }
@@ -1120,7 +1158,7 @@ function ArtistScrollWorkflowCard({ artistName, preview = false }: { artistName:
       <header className="ryozan-spyder-artist-scroll-card__intro">
         <span>Assigned by Ryozan</span>
         <strong>Complete your Artist Scroll</strong>
-        <p>{preview ? 'Founder preview. Work through the exact artist experience without saving a submission.' : 'This is one continuous record bound to your account. Fill and sign it yourself, or ask Spyder below for guidance. Spyder cannot accept terms, sign, or submit on your behalf.'}</p>
+        <p>{preview ? 'Founder preview. Work through the exact artist experience without saving a submission.' : 'This is one continuous record bound to your account. Fill and sign it yourself, or ask Rochishin below for guidance. Rochishin cannot accept terms, sign, or submit on your behalf.'}</p>
       </header>
       <Suspense fallback={<PortalContentSkeleton variant="panel" label="Loading Artist Scroll" />}>
         <ArtistScroll artistName={artistName} layout="continuous" preview={preview} />
@@ -1202,7 +1240,7 @@ function CollectorHuddlPage({ bookings, nowMs, selectedDate, pass, onSelectDate,
   return (
     <>
       <div data-portal-enter>
-        <PageTitle action={headerAction}>Huddl</PageTitle>
+        <PageTitle action={headerAction}>Books</PageTitle>
       </div>
       <PortalCalendar
         bookings={bookings}
@@ -1239,11 +1277,13 @@ function BooksPage({ bookings, loading, loadError, nowMs, selectedDate, cueDate,
   onOpenBooks: () => void
   headerAction: ReactNode
 }) {
-  const queue = bookings
+  // Inquiries only (pending or quoted): these open the shared request card with Approve.
+  // Confirmed sessions live on the calendar above.
+  const inquiries = bookings
     .filter((booking) => !terminalStatuses.has(booking.status.toLowerCase()))
-    .filter((booking) => bookingTimestamp(booking) >= nowMs || !booking.scheduled_date)
+    .filter((booking) => isApprovableStatus(booking.status))
     .sort((a, b) => bookingTimestamp(a) - bookingTimestamp(b))
-    .slice(0, 3)
+  const queue = inquiries.slice(0, 3)
 
   return (
     <section className="ryozan-books-page">
@@ -1270,6 +1310,7 @@ function BooksPage({ bookings, loading, loadError, nowMs, selectedDate, cueDate,
             <span className="ryozan-book-row__action" aria-hidden="true">Open</span>
           </button>
         )) : null}
+        {!loading && !loadError && inquiries.length > queue.length ? <button type="button" className="ryozan-portal-empty" onClick={onOpenBooks}>{inquiries.length - queue.length} more inquiries. Open books</button> : null}
       </div>
     </section>
   )
@@ -1342,7 +1383,7 @@ function InboxPage({ conversations, state, query, onOpenConversation, onDeleteCo
                 <strong>{name}</strong>
                 <small>{conversationPreview(conversation)}</small>
               </span>
-              <time>{shortTime(conversation.updated_at)}</time>
+              <time dateTime={conversation.updated_at}>{listTime(conversation.updated_at)}</time>
             </button>
             <span className="ryozan-thread-row__actions">
               {canCreateMemory ? (
@@ -1370,18 +1411,20 @@ function conversationThreadMeta(conversation: Conversation) {
 }
 
 /**
- * The client-side thread screen. Collectors reach this from the INBOX list
- * instead of the Mercury agent panel: staff read a thread to work it, a client
- * reads a thread to answer it, so this surface is a transcript and a
- * composer and nothing else. No rolodex, no broadcast, no templates, no
- * reply-draft assist — those belong to the staff console.
+ * The thread screen, the same one for clients and staff: the booking request,
+ * the messages, and a composer that only ever sends to the people in the
+ * thread. Staff also get the approval buttons on the request. Mercury opens
+ * from the header on its own sheet, so a question for it can't reach a client.
  */
-function CollectorThreadPage({
+function CourierThreadPage({
   conversation,
   messages,
   state,
   currentUserId,
+  actingForId,
+  staff,
   draft,
+  media,
   sending,
   sendError,
   onDraftChange,
@@ -1392,7 +1435,11 @@ function CollectorThreadPage({
   messages: ConversationMessage[]
   state: 'loading' | 'ready' | 'failed'
   currentUserId: string | undefined
+  /** Someone this person answers for. Replies they send are stored under that name. */
+  actingForId?: string | null
+  staff?: ThreadStaff
   draft: string
+  media: MediaPicker
   sending: boolean
   sendError: string | null
   onDraftChange: (value: string) => void
@@ -1402,6 +1449,7 @@ function CollectorThreadPage({
   const title = conversationTitle(conversation)
   const context = conversation.booking_context
   const [referencePreview, setReferencePreview] = useState<string | null>(null)
+  const approval = useThreadApproval(context, staff)
   const transcriptRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<HTMLTextAreaElement>(null)
 
@@ -1411,6 +1459,8 @@ function CollectorThreadPage({
     () => messages.filter((message) => message.message_type !== 'booking_intake'),
     [messages],
   )
+  // Paying a deposit is the client's button.
+  const depositCards = useMemo(() => (staff ? new Map<string, string>() : collectorDepositCards(visibleMessages)), [staff, visibleMessages])
 
   useEffect(() => {
     if (!referencePreview) return
@@ -1439,20 +1489,24 @@ function CollectorThreadPage({
     field.style.height = `${field.scrollHeight}px`
   }, [draft])
 
-  const canSend = Boolean(draft.trim()) && !sending && state !== 'failed'
+  const canSend = (Boolean(draft.trim()) || media.items.length > 0) && !sending && state !== 'failed'
+  const composerNote = media.problem ?? sendError
 
   return (
     <section className="ryozan-collector-thread" aria-label={`${title} conversation`}>
       <div className="ryozan-collector-thread__transcript" ref={transcriptRef}>
         {context ? (
           <CourierBookingInquiryCard
-            booking={null}
+            booking={approval.booking}
             context={context}
             threadName={title}
             participantCount={conversation.participant_count}
             loading={false}
             onOpenImage={setReferencePreview}
-          />
+            slotsAsButtons={Boolean(approval.panel)}
+          >
+            {approval.panel}
+          </CourierBookingInquiryCard>
         ) : null}
 
         {state === 'loading' ? <PortalContentSkeleton variant="thread" rows={4} label={`Loading ${title}`} /> : null}
@@ -1470,14 +1524,16 @@ function CollectorThreadPage({
         ) : null}
 
         {state === 'ready' ? visibleMessages.map((message) => {
-          const mine = Boolean(currentUserId) && message.sender_id === currentUserId
+          const mine = Boolean(message.sender_id) && (message.sender_id === currentUserId || message.sender_id === actingForId)
+          const depositBookingId = depositCards.get(message.id)
           return (
             <article key={message.id} className={`ryozan-collector-message${mine ? ' is-mine' : ''}`}>
               <header>
                 <strong>{mine ? 'You' : message.sender_name || 'Ryozan'}</strong>
-                <time dateTime={message.created_at}>{shortTime(message.created_at)}</time>
+                <time dateTime={message.created_at}>{messageTime(message.created_at)}</time>
               </header>
-              <p>{message.content || 'Attachment or action card'}</p>
+              <MessageBody message={message} hasCard={Boolean(depositBookingId)} />
+              {depositBookingId && <CollectorDepositCard conversationId={conversation.id} bookingId={depositBookingId} />}
             </article>
           )
         }) : null}
@@ -1490,8 +1546,10 @@ function CollectorThreadPage({
           onSend()
         }}
       >
-        {sendError ? <p className="ryozan-collector-thread__error" role="alert">{sendError}</p> : null}
+        {composerNote ? <p className="ryozan-collector-thread__error" role="alert">{composerNote}</p> : null}
+        <MediaTray items={media.items} sending={sending} removable={!sending || media.items.some((item) => !item.uploaded)} onRemove={media.remove} />
         <div>
+          <MediaButton picker={media} disabled={sending || state === 'failed'} />
           <textarea
             ref={composerRef}
             aria-label={`Reply to ${title}`}
@@ -1524,7 +1582,7 @@ function CollectorThreadPage({
   )
 }
 
-function HubPage({ profile, state, onRetry, onOpenFlash, canUploadFlash, onOpenMerch, onOpenConnections, canManageConnections, onOpenDeposits, canViewDeposits, onOpenPos, onOpenOptions, onOpenCodex, onOpenAgentEvolution, canManageAgents, onEditProfile, onOpenBio, onOpenSpecialties, onOpenSocials, onOpenGallery, headerAction }: {
+function HubPage({ profile, state, onRetry, onOpenFlash, canUploadFlash, onOpenMerch, onOpenConnections, canManageConnections, onOpenDeposits, canViewDeposits, onOpenPos, onOpenOptions, onOpenCodex, onOpenAgentEvolution, canManageAgents, onOpenWebsite, onEditProfile, onOpenBio, onOpenSpecialties, onOpenSocials, onOpenGallery, headerAction }: {
   profile: ArtistDetail | null
   state: 'idle' | 'loading' | 'ready' | 'failed'
   onRetry: () => void
@@ -1540,6 +1598,8 @@ function HubPage({ profile, state, onRetry, onOpenFlash, canUploadFlash, onOpenM
   onOpenCodex: (anchor: HTMLButtonElement) => void
   onOpenAgentEvolution: () => void
   canManageAgents: boolean
+  /** The studio's owner only. */
+  onOpenWebsite?: () => void
   onEditProfile: () => void
   onOpenBio: () => void
   onOpenSpecialties: () => void
@@ -1593,28 +1653,34 @@ function HubPage({ profile, state, onRetry, onOpenFlash, canUploadFlash, onOpenM
         </div>
         {canManageConnections ? (
           <button data-portal-enter data-tour="connections" type="button" className="ryozan-hub-codex ryozan-hub-codex--connections" onClick={(event) => onOpenConnections(event.currentTarget)}>
-            <strong>+Connections</strong>
-            <span>Stripe · Google · Pinterest · Email</span>
+            <strong>Connections</strong>
+            <span>Card payments · Google calendar · Email</span>
           </button>
         ) : null}
         {canViewDeposits ? (
           <button data-portal-enter type="button" className="ryozan-hub-codex ryozan-hub-codex--deposits" onClick={(event) => onOpenDeposits(event.currentTarget)}>
-            <strong>+Deposits</strong>
+            <strong>Deposits</strong>
             <span>Paid · Due · Booking history</span>
           </button>
         ) : null}
         <button data-portal-enter data-tour="pos" type="button" className="ryozan-hub-pos" onClick={(event) => onOpenPos(event.currentTarget)}>
-          <strong>+POS</strong>
-          <span>Stripe · QR · Card or cash</span>
+          <strong>Take a payment</strong>
+          <span>Card · QR · Cash</span>
         </button>
         <button data-portal-enter data-tour="codex" type="button" className="ryozan-hub-codex" onClick={(event) => onOpenCodex(event.currentTarget)}>
-          <strong>+Codex</strong>
-          <span>Documents · Waivers · Scrolls</span>
+          <strong>Waivers</strong>
+          <span>Sign all mine · Send one · Documents</span>
         </button>
+        {onOpenWebsite ? (
+          <button data-portal-enter type="button" className="ryozan-hub-codex ryozan-hub-codex--website" onClick={onOpenWebsite}>
+            <strong>Your website</strong>
+            <span>Tell the agent what you want · Preview · Publish</span>
+          </button>
+        ) : null}
         {canManageAgents ? (
           <button data-portal-enter type="button" className="ryozan-hub-codex ryozan-hub-codex--agents" onClick={onOpenAgentEvolution}>
-            <strong>+Agents</strong>
-            <span>Bella · Gala · Phone behavior</span>
+            <strong>Agents</strong>
+            <span>How your agents answer</span>
           </button>
         ) : null}
       </div>
@@ -1676,13 +1742,13 @@ function HubUnavailablePage({ headerAction }: { headerAction: ReactNode }) {
 function CodexPage({ onBack, headerAction }: { onBack: () => void; headerAction: ReactNode }) {
   return (
     <>
-      <PageTitle action={headerAction}>Codex</PageTitle>
+      <PageTitle action={headerAction}>Waivers</PageTitle>
       <button data-portal-enter type="button" className="ryozan-codex-back" onClick={onBack}>
         <span aria-hidden="true">←</span> Hub
       </button>
       <section data-portal-enter className="ryozan-mobile-codex" aria-label="Codex document library">
         <Suspense fallback={<PortalContentSkeleton variant="panel" label="Loading Codex" />}>
-          <ScrollsPanel />
+          <ScrollsPanel initialCategory="waivers" />
         </Suspense>
       </section>
     </>
@@ -2298,7 +2364,7 @@ function HubConfigurationActionCard({ target, agentName, accent, onOpenConfigura
       <div className="ryozan-hub-configuration-action__body">
         {(augmentz
           ? [
-              ['Commerce', 'Clover · Mercury + Plaid'],
+              ['Commerce', 'Mercury + Plaid'],
               ['Workspace', 'Google Business · Calendar'],
               ['Storage', 'Drive · Dropbox'],
             ]
@@ -2447,7 +2513,7 @@ function PortalViewportDebug({ enabled }: { enabled: boolean }) {
   )
 }
 
-export default function MobilePortalHome({ role, bookings, unreadCount, loading, loadError }: MobilePortalHomeProps) {
+export default function MobilePortalHome({ role, bookings, conversations, messagesFailed, loading, loadError }: MobilePortalHomeProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const portalRootRef = useRef<HTMLDivElement>(null)
@@ -2467,11 +2533,13 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
   const initialSearchParams = new URLSearchParams(location.search)
   const requestedPortalTab = initialSearchParams.get('portal')
   const viewportDebug = initialSearchParams.get('viewport-debug') === '1'
-  const requestedCodex = initialSearchParams.get('panel') === 'codex' || initialSearchParams.get('hub') === 'codex'
+  const requestedCodex = PAPER_PANELS.includes(initialSearchParams.get('panel') ?? '') || initialSearchParams.get('hub') === 'codex'
   const requestedAgentEvolution = initialSearchParams.get('panel') === 'agents'
   const requestedArtistScroll = initialSearchParams.get('workflow') === 'artist-scroll'
   const requestedConnections = initialSearchParams.get('workflow') === 'connections'
   const requestedDeposits = initialSearchParams.get('workflow') === 'deposits'
+  const requestedEmailFoundry = initialSearchParams.get('workflow') === 'email-foundry'
+  const canOpenEmailFoundry = isFounderOrAdmin && ['admin', 'founder'].includes(user?.role ?? '')
   const artistPreview = role === 'artist' && user?.role === 'founder' && viewAs === 'artist'
   const artistScrollEligible = ['artist', 'admin', 'founder'].includes(role)
     && ['artist', 'admin', 'founder'].includes(user?.role ?? '')
@@ -2479,8 +2547,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
   const welcomeSessionKey = `ryozan.portal.welcome.v1:${user?.id ?? role}`
   const artistTourKey = `ryozan.artist-tour.v1:${user?.id ?? role}`
   const availablePortalTabs = isCollector
-    ? ['home', 'wall', 'table', 'club', 'you']
-    : ['home', 'books', 'table', 'hub', 'club']
+    ? ['home', 'wall', 'table', ...(REWARDS_VISIBLE ? ['club'] : []), 'you']
+    : ['home', 'books', 'table', 'hub', ...(REWARDS_VISIBLE ? ['club'] : [])]
   const [activeTab, setActiveTab] = useState(() => {
     if ((requestedCodex || requestedAgentEvolution) && !isCollector) return 'hub'
     return availablePortalTabs.includes(requestedPortalTab ?? '') ? requestedPortalTab! : 'home'
@@ -2498,7 +2566,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
   const [profileState, setProfileState] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle')
   const [artistProfile, setArtistProfile] = useState<ArtistDetail | null>(null)
   const [accountOpen, setAccountOpen] = useState(false)
-  const [agentOverrideId, setAgentOverrideId] = useState<'bella' | 'gala' | 'spyder' | null>(null)
+  const [agentOverrideId, setAgentOverrideId] = useState<'bella' | 'booky' | 'gala' | 'spyder' | null>(null)
   const [agentChatOpen, setAgentChatOpen] = useState(false)
   const [agentChatClosing, setAgentChatClosing] = useState(false)
   const [agentChatLaunch, setAgentChatLaunch] = useState<AgentChatLaunch>('direct')
@@ -2510,23 +2578,22 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
   const [agentChatWorking, setAgentChatWorking] = useState(false)
   const [agentThreads, setAgentThreads] = useState<Record<string, ChatLine[]>>({})
   const [selectedMercuryConversationId, setSelectedMercuryConversationId] = useState<string | null>(() => initialSearchParams.get('convo'))
-  const mercuryThreadRequestRef = useRef(0)
-  // Collector thread screen. Staff read a selected thread inside the Mercury
-  // panel; collectors get a real messages screen on the tab itself, so it
-  // carries its own transcript, draft, and send state.
-  const [collectorThreadMessages, setCollectorThreadMessages] = useState<ConversationMessage[]>([])
-  const [collectorThreadState, setCollectorThreadState] = useState<'loading' | 'ready' | 'failed'>('loading')
-  const [collectorDraft, setCollectorDraft] = useState('')
-  const [collectorSending, setCollectorSending] = useState(false)
-  const [collectorSendError, setCollectorSendError] = useState<string | null>(null)
-  const collectorThreadRequestRef = useRef(0)
-  const collectorSendSeqRef = useRef(0)
+  // The open thread is a messages screen on the tab itself, so it carries its
+  // own transcript, draft, and send state.
+  const [threadMessages, setThreadMessages] = useState<ConversationMessage[]>([])
+  const [threadState, setThreadState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [threadDraft, setThreadDraft] = useState('')
+  const [threadSending, setThreadSending] = useState(false)
+  const [threadSendError, setThreadSendError] = useState<string | null>(null)
+  const threadRequestRef = useRef(0)
+  const threadSendSeqRef = useRef(0)
   const agentChatRequestRef = useRef(0)
   const pendingAgentUploadsRef = useRef<Record<string, PendingAgentUpload[]>>({})
   const activeAgentSessionRef = useRef<AgentSessionSnapshot | null>(null)
   const handledArtistScrollRouteRef = useRef<string | null>(null)
   const handledConnectionsRouteRef = useRef<string | null>(null)
   const handledDepositsRouteRef = useRef<string | null>(null)
+  const handledEmailFoundryRouteRef = useRef<string | null>(null)
   const [agentChatMode, setAgentChatMode] = useState<'full' | 'booky-debrief-full' | 'hub-workflow-full'>('full')
   const [bookyDebriefLines, setBookyDebriefLines] = useState<ChatLine[]>([])
   const [selectedBookyDate, setSelectedBookyDate] = useState<string | null>(null)
@@ -2665,10 +2732,10 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
   useEffect(() => {
     const params = new URLSearchParams(location.search)
     const routeTabs = isCollector
-      ? ['home', 'wall', 'table', 'club', 'you']
-      : ['home', 'books', 'table', 'hub', 'club']
+      ? ['home', 'wall', 'table', ...(REWARDS_VISIBLE ? ['club'] : []), 'you']
+      : ['home', 'books', 'table', 'hub', ...(REWARDS_VISIBLE ? ['club'] : [])]
     const panel = params.get('panel')
-    const nextHubSurface = !isCollector && (panel === 'codex' || params.get('hub') === 'codex')
+    const nextHubSurface = !isCollector && (PAPER_PANELS.includes(panel ?? '') || params.get('hub') === 'codex')
       ? 'codex'
       : !isCollector && panel === 'agents'
         ? 'evolution'
@@ -2683,23 +2750,25 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     const keepArtistScroll = params.get('workflow') === 'artist-scroll' && artistScrollEligible
     const keepConnections = params.get('workflow') === 'connections' && canUseArtistConnections
     const keepDeposits = params.get('workflow') === 'deposits' && canViewArtistDeposits
+    const keepEmailFoundry = params.get('workflow') === 'email-foundry' && canOpenEmailFoundry
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address bar is the outside system this follows
     setPendingTab(null)
     setActiveTab(nextTab)
     setHubSurface(nextHubSurface)
     setSelectedMercuryConversationId(nextConversationId)
 
     if (!nextConversationId) {
-      collectorThreadRequestRef.current += 1
-      collectorSendSeqRef.current += 1
-      setCollectorThreadMessages([])
-      setCollectorThreadState('loading')
-      setCollectorDraft('')
-      setCollectorSendError(null)
-      setCollectorSending(false)
+      threadRequestRef.current += 1
+      threadSendSeqRef.current += 1
+      setThreadMessages([])
+      setThreadState('loading')
+      setThreadDraft('')
+      setThreadSendError(null)
+      setThreadSending(false)
     }
 
-    if (!keepArtistScroll && !keepConnections && !keepDeposits && !nextConversationId) {
+    if (!keepArtistScroll && !keepConnections && !keepDeposits && !keepEmailFoundry && !nextConversationId) {
       setSelectedHubWorkflow(null)
       setSelectedBookyDate(null)
       setSelectedBookyBookingId(null)
@@ -2711,11 +2780,13 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     }
     if (!keepConnections) handledConnectionsRouteRef.current = null
     if (!keepDeposits) handledDepositsRouteRef.current = null
-  }, [artistScrollEligible, canUseArtistConnections, canViewArtistDeposits, isCollector, location.search])
+    if (!keepEmailFoundry) handledEmailFoundryRouteRef.current = null
+  }, [artistScrollEligible, canOpenEmailFoundry, canUseArtistConnections, canViewArtistDeposits, isCollector, location.search])
 
   useEffect(() => {
-    if (role !== 'artist' || requestedArtistScroll || requestedConnections || requestedDeposits) return
+    if (role !== 'artist' || requestedArtistScroll || requestedConnections || requestedDeposits || requestedEmailFoundry) return
     if (forceArtistTour) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the tour flag lives in the address bar and in storage
       setArtistTourVisible(true)
       return
     }
@@ -2724,7 +2795,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     } catch {
       setArtistTourVisible(true)
     }
-  }, [artistTourKey, forceArtistTour, requestedArtistScroll, requestedConnections, requestedDeposits, role])
+  }, [artistTourKey, forceArtistTour, requestedArtistScroll, requestedConnections, requestedDeposits, requestedEmailFoundry, role])
 
   const completeArtistTour = useCallback(() => {
     try {
@@ -2787,6 +2858,33 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     handledDepositsRouteRef.current = routeKey
     showArtistDeposits()
   }, [canViewArtistDeposits, location.search, requestedDeposits, showArtistDeposits, user?.id])
+
+  // /dashboard/email-foundry redirects here, so a phone opens the Foundry in the Hub, not the legacy shell.
+  useEffect(() => {
+    if (!requestedEmailFoundry || !canOpenEmailFoundry || !user?.id) return
+    const routeKey = `${user.id}:${location.search}`
+    if (handledEmailFoundryRouteRef.current === routeKey) return
+    handledEmailFoundryRouteRef.current = routeKey
+    setAccountOpen(false)
+    setPendingTab(null)
+    setActiveTab('hub')
+    setHubSurface('home')
+    setAgentOverrideId(null)
+    setAgentChatClosing(false)
+    setAgentToolsOpen(false)
+    setAgentChatLaunch('direct')
+    setSelectedBookyDate(null)
+    setSelectedBookyBookingId(null)
+    setSelectedHubWorkflow('email-foundry')
+    setAgentChatMode('hub-workflow-full')
+    setHubWorkflowLines([{
+      id: `email-foundry-${user.id}`,
+      from: 'agent',
+      presentation: 'card',
+      body: <EmailFoundryFrame surface="mobile" />,
+    }])
+    setAgentChatOpen(true)
+  }, [canOpenEmailFoundry, location.search, requestedEmailFoundry, user?.id])
 
 
   const requestMainSiteExit = useCallback(() => {
@@ -2915,6 +3013,14 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
       .catch(() => setConversationState('failed'))
   }, [conversationState])
 
+  // Agent tuning is served by Ark. A studio on its own has none, so the button stays away.
+  const [agentEvolution, setAgentEvolution] = useState(false)
+  useEffect(() => {
+    let active = true
+    void galaApi.capabilities().then((value) => { if (active) setAgentEvolution(value.agent_evolution) }).catch(() => undefined)
+    return () => { active = false }
+  }, [])
+
   const loadClub = useCallback(() => {
     if (clubState !== 'idle') return
     setClubState('loading')
@@ -2962,6 +3068,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
   }, [canUseArtistHub, profileState, user?.id])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- each loader marks itself loading, then fetches
     if (activeTab === 'table') loadConversations()
     if (activeTab === 'hub' && canUseArtistHub) loadArtistProfile()
     if (activeTab === 'club') loadClub()
@@ -2988,6 +3095,9 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     .filter((booking) => bookingTimestamp(booking) >= now || !booking.scheduled_date)
     .sort((a, b) => bookingTimestamp(a) - bookingTimestamp(b))
   const nextBooking = activeBookings[0]
+  const homeOffer = useCollectorHomeOffer(isCollector ? nextBooking : undefined)
+  // Staff answer a request from its own card, so it is not also "next up".
+  const homeBooking = isCollector ? nextBooking : nextSession(activeBookings)
   const todayKey = localDateKey()
   const todayBookings = bookings
     .filter((booking) => booking.scheduled_date === todayKey)
@@ -3000,9 +3110,9 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     day: 'numeric',
   }).toUpperCase().replace(',', '')
   const meta = `${metaDate} // ${todayBookings.length} ${todayBookings.length === 1 ? 'appointment' : 'appointments'} today`
-  const visibleUnreadCount = conversationState === 'ready'
-    ? conversationRows.reduce((total, conversation) => total + conversation.unread_count, 0)
-    : unreadCount
+  // The Inbox list is newer than the rows Home loaded with, once it has loaded.
+  const knownConversations = conversationState === 'ready' ? conversationRows : conversations
+  const visibleUnreadCount = knownConversations.reduce((total, conversation) => total + conversation.unread_count, 0)
   const bookingDestination = (booking: Booking) => {
     if (isCollector) {
       return booking.reference_code ? dynamicRoutes.collectorBookingRef(booking.reference_code) : ROUTES.BOOKINGS_MANAGER
@@ -3010,33 +3120,44 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     return booking.reference_code ? dynamicRoutes.bookingRef(booking.reference_code) : ROUTES.BOOKINGS
   }
 
-  const sessionPassFor = (booking: Booking): ComponentProps<typeof SessionPass> => ({
-    eyebrow: isCollector ? 'Session pass' : 'Next up',
-    titleTop: bookingTitle(booking),
-    titleAccent: bookingSubject(booking),
-    status: statusLabel(booking.status),
-    rows: [
-      { label: 'When', value: formatWhen(booking) },
-      { label: 'Type', value: [booking.style_preference, booking.size_estimate].filter(Boolean).join(' · ') || 'Details pending' },
-      {
-        label: 'Deposit',
-        value: booking.deposit_amount == null
-          ? 'Not set'
-          : `$${booking.deposit_amount.toFixed(0)} · ${booking.deposit_paid ? 'Paid' : 'Due'}`,
-        valueColor: booking.deposit_paid ? 'var(--sig-ok)' : 'var(--sig-warn)',
+  const sessionPassFor = (booking: Booking): ComponentProps<typeof SessionPass> => {
+    const offer = booking === nextBooking ? homeOffer : undefined
+    const collectorAction = isCollector ? collectorHomeBookingAction(booking, offer) : null
+    return {
+      eyebrow: collectorAction?.title ?? 'Next up',
+      titleTop: bookingTitle(booking),
+      titleAccent: bookingSubject(booking),
+      status: collectorAction?.status ?? statusLabel(booking.status),
+      statusTone: collectorAction && collectorAction.status !== 'Confirmed appointment' ? 'pending' : 'ok',
+      rows: [
+        ...(collectorAction?.title === 'Booking request' ? [] : [{
+          label: collectorAction?.title === 'Booking offer' ? 'Offered time' : 'When',
+          value: collectorAction?.title === 'Booking offer'
+            ? offer?.slot ? formatRequestedSlot(offer.slot.date, offer.slot.time) : 'Open booking for details'
+            : formatWhen(booking),
+        }]),
+        { label: 'Type', value: [booking.style_preference, booking.size_estimate].filter(Boolean).join(' · ') || 'Details pending' },
+        {
+          label: 'Deposit',
+          value: isCollector && booking.deposit_amount === 0 ? 'None'
+            : booking.deposit_amount == null
+            ? 'Not set'
+            : `$${booking.deposit_amount.toFixed(0)} · ${booking.deposit_paid ? 'Paid' : 'Due'}`,
+          valueColor: booking.deposit_paid ? 'var(--sig-ok)' : 'var(--sig-warn)',
+        },
+      ],
+      ctaLabel: collectorAction ? `${collectorAction.label} →` : "Today’s schedule →",
+      onCta: () => {
+        if (collectorAction) {
+          navigate(collectorAction.to)
+          return
+        }
+        setPendingTodayDebrief(true)
+        setCalendarCueDate(null)
+        selectTab('books')
       },
-    ],
-    ctaLabel: isCollector ? 'View your pass →' : "Today’s schedule →",
-    onCta: () => {
-      if (isCollector) {
-        navigate(bookingDestination(booking))
-        return
-      }
-      setPendingTodayDebrief(true)
-      setCalendarCueDate(null)
-      selectTab('books')
-    },
-  })
+    }
+  }
 
   const schedule: ScheduleEntry[] = todayBookings.length
     ? todayBookings.map((booking) => ({
@@ -3058,25 +3179,23 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
 
   const tabs: TabItem[] = isCollector
     ? [
-        { id: 'home', label: 'Home', icon: <SourceNavIcon paths={sourceIcons.home} /> },
-        { id: 'wall', label: 'Shop', icon: <SourceNavIcon paths={sourceIcons.wall} /> },
-        { id: 'table', label: 'Inbox', icon: <SourceNavIcon paths={sourceIcons.inbox} />, badge: visibleUnreadCount },
-        { id: 'club', label: 'Club', icon: <SourceNavIcon paths={sourceIcons.club} /> },
-        { id: 'you', label: 'Huddl', icon: <SourceNavIcon paths={sourceIcons.profile} /> },
+        { id: 'home', label: 'Home', hint: 'What is waiting on you', icon: <SourceNavIcon paths={sourceIcons.home} /> },
+        { id: 'wall', label: 'Shop', hint: 'Flash and merch', icon: <SourceNavIcon paths={sourceIcons.wall} /> },
+        { id: 'table', label: 'Inbox', hint: 'Messages', icon: <SourceNavIcon paths={sourceIcons.inbox} />, badge: visibleUnreadCount },
+        ...(REWARDS_VISIBLE ? [{ id: 'club', label: 'Club', hint: 'Perks, quests and news', icon: <SourceNavIcon paths={sourceIcons.club} /> }] : []),
+        { id: 'you', label: 'Bookings', hint: 'Your bookings', icon: <SourceNavIcon paths={sourceIcons.profile} /> },
       ]
     : [
-        { id: 'home', label: 'Home', icon: <SourceNavIcon paths={sourceIcons.home} /> },
-        { id: 'books', label: 'Books', icon: <SourceNavIcon paths={sourceIcons.books} /> },
-        { id: 'table', label: 'Inbox', icon: <SourceNavIcon paths={sourceIcons.inbox} />, badge: visibleUnreadCount },
-        isFounderOrAdmin
-          ? { id: 'hub', label: 'Hub', icon: <SourceNavIcon paths={sourceIcons.hub} /> }
-          : { id: 'hub', label: 'Hub', icon: <SourceNavIcon paths={sourceIcons.hub} /> },
-        { id: 'club', label: 'Club', icon: <SourceNavIcon paths={sourceIcons.club} /> },
+        { id: 'home', label: 'Home', hint: 'What is waiting on you', icon: <SourceNavIcon paths={sourceIcons.home} /> },
+        { id: 'books', label: 'Books', hint: 'Requests and sessions', icon: <SourceNavIcon paths={sourceIcons.books} /> },
+        { id: 'table', label: 'Inbox', hint: 'Messages', icon: <SourceNavIcon paths={sourceIcons.inbox} />, badge: visibleUnreadCount },
+        { id: 'hub', label: 'Hub', hint: 'Waivers, flash, money and website', icon: <SourceNavIcon paths={sourceIcons.hub} /> },
+        ...(REWARDS_VISIBLE ? [{ id: 'club', label: 'Club', hint: 'Posts, reviews and members', icon: <SourceNavIcon paths={sourceIcons.club} /> }] : []),
       ]
 
   const pass: ComponentProps<typeof SessionPass> = loading
     ? {
-        eyebrow: isCollector ? 'Session pass' : 'Next up',
+        eyebrow: isCollector ? 'Booking' : 'Next up',
         titleTop: 'Schedule',
         titleAccent: 'Loading',
         rows: [
@@ -3085,10 +3204,13 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
           { label: 'Deposit', value: 'Waiting' },
         ],
       }
-    : nextBooking
-      ? sessionPassFor(nextBooking)
+    : homeBooking
+      ? {
+          ...sessionPassFor(homeBooking),
+          ...(isCollector ? null : { ctaLabel: 'Open session', onCta: () => openBookyBooking(homeBooking) }),
+        }
       : {
-          eyebrow: isCollector ? 'Session pass' : 'Next up',
+          eyebrow: isCollector ? 'Booking' : 'Next up',
           titleTop: loadError ? 'Schedule' : 'No appointment',
           titleAccent: loadError ? 'Unavailable' : 'Scheduled',
           rows: [
@@ -3117,80 +3239,37 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
         ? `${todayBookings.length} ${todayBookings.length === 1 ? 'appointment is' : 'appointments are'} on today’s schedule.`
         : 'No appointments are scheduled today. Your books are open.'
 
-  const openConversation = useCallback(async (conversation: Conversation, origin?: HTMLButtonElement | null) => {
-    // Collectors get the thread screen on the tab, not the agent panel. The
-    // panel is a staff working surface: it grounds Mercury in the transcript so
-    // it can draft house replies. A client opening their own thread wants to
-    // read it and answer it.
-    if (isCollector) {
-      mercuryThreadRequestRef.current += 1
-      setAccountOpen(false)
-      setAgentOverrideId(null)
-      setAgentChatOpen(false)
-      setAgentChatClosing(false)
-      setAgentToolsOpen(false)
-      setAgentChatWorking(false)
-      setAgentChatDraft('')
-      setSelectedMercuryConversationId(conversation.id)
-      navigate(`${ROUTES.DASHBOARD}?portal=table&convo=${encodeURIComponent(conversation.id)}`, { replace: true })
-      return
-    }
-
-    const requestId = ++mercuryThreadRequestRef.current
-    const title = conversationTitle(conversation)
-    if (!agentChatOpen) captureAgentChatOrigin(origin)
+  const openConversation = useCallback(async (conversation: Conversation, _origin?: HTMLButtonElement | null) => {
+    setAccountOpen(false)
+    setAgentOverrideId(null)
+    setAgentChatOpen(false)
+    setAgentChatClosing(false)
+    setAgentToolsOpen(false)
+    setAgentChatWorking(false)
+    setAgentChatDraft('')
+    setAgentChatMode('full')
+    setSelectedBookyDate(null)
+    setSelectedBookyBookingId(null)
+    setSelectedHubWorkflow(null)
     setSelectedMercuryConversationId(conversation.id)
+    navigate(`${ROUTES.DASHBOARD}?portal=table&convo=${encodeURIComponent(conversation.id)}`, { replace: true })
+  }, [navigate])
+
+  /** Mercury's own sheet over an open thread. What is typed there goes to Mercury, never to the thread. */
+  const askMercuryAbout = useCallback((conversation: Conversation, draft = '') => {
+    captureAgentChatOrigin()
     setAccountOpen(false)
     setAgentOverrideId(null)
     setAgentChatClosing(false)
     setAgentToolsOpen(false)
     setAgentChatMode('full')
-    setSelectedBookyDate(null)
-    setSelectedBookyBookingId(null)
-    setSelectedHubWorkflow(null)
     setAgentThreads((threads) => ({
       ...threads,
-      mercury: [{
-        id: `mercury-thread-loading-${conversation.id}`,
-        from: 'agent',
-        presentation: 'card',
-        body: <MercuryThreadLoading title={title} />,
-      }],
+      mercury: [{ id: `mercury-about-${conversation.id}`, from: 'agent', body: `Ask me about your messages with ${conversationTitle(conversation)}. Only you see what we say here.` }],
     }))
-    setAgentChatWorking(true)
+    setAgentChatDraft(draft)
     setAgentChatOpen(true)
-    navigate(`${ROUTES.DASHBOARD}?portal=table&convo=${encodeURIComponent(conversation.id)}`, { replace: true })
-
-    try {
-      const result = await conversationsApi.getMessages(conversation.id, { limit: 100 })
-      if (mercuryThreadRequestRef.current !== requestId) return
-      const messages = [...result.messages].reverse()
-      setAgentThreads((threads) => ({
-        ...threads,
-        mercury: [
-          {
-            id: `mercury-thread-${conversation.id}`,
-            from: 'agent',
-            presentation: 'card',
-            body: <MercuryConversationCard conversation={conversation} messages={messages} />,
-          },
-        ],
-      }))
-      void conversationsApi.markRead(conversation.id).then(() => {
-        setConversationRows((rows) => rows.map((row) => row.id === conversation.id
-          ? { ...row, is_unread: false, unread_count: 0 }
-          : row))
-      }).catch(() => undefined)
-    } catch {
-      if (mercuryThreadRequestRef.current !== requestId) return
-      setAgentThreads((threads) => ({
-        ...threads,
-        mercury: [{ id: `mercury-thread-failed-${conversation.id}`, from: 'agent', body: `${title} could not be loaded. The Courier list is still available behind this panel.` }],
-      }))
-    } finally {
-      if (mercuryThreadRequestRef.current === requestId) setAgentChatWorking(false)
-    }
-  }, [agentChatOpen, captureAgentChatOrigin, isCollector, navigate])
+  }, [captureAgentChatOrigin])
 
   const loadMercuryContacts = useCallback(async (): Promise<MercuryContact[]> => {
     if (!canOpenMercuryContacts) {
@@ -3222,7 +3301,6 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
 
   const prepareMercurySurface = useCallback(() => {
     captureAgentChatOrigin()
-    mercuryThreadRequestRef.current += 1
     setSelectedMercuryConversationId(null)
     setAccountOpen(false)
     setAgentOverrideId(null)
@@ -3254,7 +3332,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
                 const refreshed = await conversationsApi.list().catch(() => null)
                 if (refreshed) setConversationRows(refreshed.conversations)
                 await openConversation(conversation)
-                if (channel !== 'courier') setAgentChatDraft(`Draft a ${channel} message for ${contact.name || contact.email}.`)
+                if (channel !== 'courier') askMercuryAbout(conversation, `Draft a ${channel} message for ${contact.name || contact.email}.`)
               })
               .catch(() => {
                 setAgentThreads((current) => ({
@@ -3267,7 +3345,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
         />,
       }],
     }))
-  }, [openConversation])
+  }, [askMercuryAbout, openConversation])
 
   const openMercuryCompose = useCallback(() => {
     prepareMercurySurface()
@@ -3357,7 +3435,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
             presentation: 'card',
             body: <ActionCard
               card={memoryCard}
-              agentName="Mercury"
+              agentName="Taisō"
               accent="#B795E8"
               accentRgb="183,149,232"
               commitLabel="Create memory"
@@ -3381,93 +3459,57 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
       .finally(() => setAgentChatWorking(false))
   }, [canUsePortalAi, prepareMercurySurface, user?.id])
 
-  // Staff deep link: rehydrate the Mercury panel for `?convo=`. Collectors are
-  // driven by `collectorThreadId` below instead, so they are excluded here or
-  // this would keep re-opening a panel they never see.
-  useEffect(() => {
-    if (isCollector) return
-    if (!selectedMercuryConversationId || conversationState !== 'ready' || agentChatOpen) return
-    const conversation = conversationRows.find((row) => row.id === selectedMercuryConversationId)
-    if (conversation) void openConversation(conversation)
-  }, [agentChatOpen, conversationRows, conversationState, isCollector, openConversation, selectedMercuryConversationId])
-
   const selectedMercuryConversation = selectedMercuryConversationId
     ? conversationRows.find((conversation) => conversation.id === selectedMercuryConversationId) ?? null
     : null
 
-  const sendMercuryCollectorMessage = useCallback(async () => {
-    const conversation = selectedMercuryConversation
-    const content = agentChatDraft.trim()
-    if (!conversation || !content || agentChatWorking) return
-    setAgentChatWorking(true)
-    try {
-      const message = await conversationsApi.sendMessage(conversation.id, content)
-      setAgentChatDraft('')
-      setConversationRows((rows) => rows.map((row) => (
-        row.id === conversation.id ? { ...row, last_message: message, updated_at: message.created_at } : row
-      )))
-      await openConversation(conversation)
-    } catch (error) {
-      setAgentThreads((threads) => ({
-        ...threads,
-        mercury: [
-          ...(threads.mercury ?? []),
-          {
-            id: `collector-send-error-${Date.now()}`,
-            from: 'agent',
-            body: error instanceof ApiError ? error.message : 'That message could not be sent. Try again.',
-            animateReply: true,
-          },
-        ],
-      }))
-    } finally {
-      setAgentChatWorking(false)
-    }
-  }, [agentChatDraft, agentChatWorking, openConversation, selectedMercuryConversation])
+  const threadId = selectedMercuryConversationId
+  const openThread = selectedMercuryConversation
+  const threadStaff = useMemo<ThreadStaff | undefined>(() => (isCollector ? undefined : { role, id: user?.id }), [isCollector, role, user?.id])
+  const threadMedia = useMediaPicker(threadId)
+  const { items: threadFiles, upload: uploadThreadFiles, clear: clearThreadFiles } = threadMedia
 
-  const collectorThreadId = isCollector ? selectedMercuryConversationId : null
-  const collectorThread = isCollector ? selectedMercuryConversation : null
-
-  const loadCollectorThread = useCallback((conversationId: string, options: { showLoading?: boolean } = {}) => {
-    const requestId = ++collectorThreadRequestRef.current
-    if (options.showLoading ?? true) setCollectorThreadState('loading')
+  const loadThread = useCallback((conversationId: string, options: { showLoading?: boolean } = {}) => {
+    const requestId = ++threadRequestRef.current
+    if (options.showLoading ?? true) setThreadState('loading')
     return conversationsApi.getMessages(conversationId, { limit: 100 })
       .then((result) => {
-        if (collectorThreadRequestRef.current !== requestId) return
-        setCollectorThreadMessages([...result.messages].reverse())
-        setCollectorThreadState('ready')
+        if (threadRequestRef.current !== requestId) return
+        setThreadMessages([...result.messages].reverse())
+        setThreadState('ready')
       })
       .catch(() => {
-        if (collectorThreadRequestRef.current !== requestId) return
+        if (threadRequestRef.current !== requestId) return
         // A failed background poll must not tear down a transcript that is
         // already on screen. Only a cold open falls through to the retry card.
-        setCollectorThreadState((current) => (current === 'ready' ? current : 'failed'))
+        setThreadState((current) => (current === 'ready' ? current : 'failed'))
       })
   }, [])
 
   useEffect(() => {
-    if (!collectorThreadId) return
-    setCollectorThreadMessages([])
-    setCollectorDraft('')
-    setCollectorSendError(null)
-    setCollectorSending(false)
-    void loadCollectorThread(collectorThreadId, { showLoading: true })
-    void conversationsApi.markRead(collectorThreadId)
+    if (!threadId) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- another conversation starts empty while it loads
+    setThreadMessages([])
+    setThreadDraft('')
+    setThreadSendError(null)
+    setThreadSending(false)
+    void loadThread(threadId, { showLoading: true })
+    void conversationsApi.markRead(threadId)
       .then(() => {
         setConversationRows((rows) => rows.map((row) => (
-          row.id === collectorThreadId ? { ...row, is_unread: false, unread_count: 0 } : row
+          row.id === threadId ? { ...row, is_unread: false, unread_count: 0 } : row
         )))
       })
       .catch(() => undefined)
-  }, [collectorThreadId, loadCollectorThread])
+  }, [threadId, loadThread])
 
   // Same 5s cadence the staff console uses, so an incoming reply lands without
   // the client refreshing.
   useEffect(() => {
-    if (!collectorThreadId) return
+    if (!threadId) return
     const poll = () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
-      void loadCollectorThread(collectorThreadId, { showLoading: false })
+      void loadThread(threadId, { showLoading: false })
     }
     const interval = window.setInterval(poll, 5000)
     document.addEventListener('visibilitychange', poll)
@@ -3475,46 +3517,51 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange', poll)
     }
-  }, [collectorThreadId, loadCollectorThread])
+  }, [threadId, loadThread])
 
-  const sendCollectorMessage = useCallback(async () => {
-    const conversationId = collectorThreadId
-    const content = collectorDraft.trim()
-    if (!conversationId || !content || collectorSending) return
-    const requestSeq = ++collectorSendSeqRef.current
-    setCollectorSending(true)
-    setCollectorSendError(null)
+  const sendThreadMessage = useCallback(async () => {
+    const conversationId = threadId
+    const content = threadDraft.trim()
+    if (!conversationId || (!content && !threadFiles.length) || threadSending) return
+    const requestSeq = ++threadSendSeqRef.current
+    setThreadSending(true)
+    setThreadSendError(null)
     try {
-      const message = await conversationsApi.sendMessage(conversationId, content)
-      if (collectorSendSeqRef.current !== requestSeq) return
+      const files = await uploadThreadFiles(conversationId)
+      if (threadSendSeqRef.current !== requestSeq) return
+      const outgoing = mediaMessage(content, files)
+      const message = await conversationsApi.sendMessage(conversationId, outgoing.content, outgoing.messageType, outgoing.metadata)
+      if (threadSendSeqRef.current !== requestSeq) return
+      clearThreadFiles()
       // Discard any poll already in flight against the pre-send transcript,
       // then append the record the server actually stored.
-      collectorThreadRequestRef.current += 1
-      setCollectorThreadMessages((current) => (
+      threadRequestRef.current += 1
+      setThreadMessages((current) => (
         current.some((existing) => existing.id === message.id) ? current : [...current, message]
       ))
-      setCollectorThreadState('ready')
-      setCollectorDraft('')
+      setThreadState('ready')
+      // Keep anything typed while the photos were uploading.
+      setThreadDraft((current) => (current.trim() === content ? '' : current))
       setConversationRows((rows) => rows.map((row) => (
         row.id === conversationId ? { ...row, last_message: message, updated_at: message.created_at } : row
       )))
     } catch (error) {
-      if (collectorSendSeqRef.current !== requestSeq) return
-      setCollectorSendError(error instanceof ApiError ? error.message : 'That reply could not be sent. Try again.')
+      if (threadSendSeqRef.current !== requestSeq) return
+      setThreadSendError(error instanceof ApiError || error instanceof MediaUploadError ? error.message : 'That reply could not be sent. Try again.')
     } finally {
-      if (collectorSendSeqRef.current === requestSeq) setCollectorSending(false)
+      if (threadSendSeqRef.current === requestSeq) setThreadSending(false)
     }
-  }, [collectorDraft, collectorSending, collectorThreadId])
+  }, [clearThreadFiles, threadDraft, threadFiles.length, threadSending, threadId, uploadThreadFiles])
 
-  const closeCollectorThread = useCallback(() => {
-    collectorThreadRequestRef.current += 1
-    collectorSendSeqRef.current += 1
+  const closeThread = useCallback(() => {
+    threadRequestRef.current += 1
+    threadSendSeqRef.current += 1
     setSelectedMercuryConversationId(null)
-    setCollectorThreadMessages([])
-    setCollectorThreadState('loading')
-    setCollectorDraft('')
-    setCollectorSendError(null)
-    setCollectorSending(false)
+    setThreadMessages([])
+    setThreadState('loading')
+    setThreadDraft('')
+    setThreadSendError(null)
+    setThreadSending(false)
     navigate(`${ROUTES.DASHBOARD}?portal=table`, { replace: true })
   }, [navigate])
   const accountAction = <AccountAction expanded={accountOpen} onOpen={() => {
@@ -3526,7 +3573,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
 
   const homeAgent = isCollector
     ? {
-        id: 'smoku', name: 'Rochishin', role: 'Tattoo guide', accent: '#8FB89A', bloom: '143,184,154', glyph: '◉' as ReactNode,
+        id: 'bella', name: 'Ensei', role: 'Front desk', accent: 'var(--accent-coral)', bloom: '217,87,60', glyph: '✧' as ReactNode,
         opener: nextBooking ? `Your next appointment is ${formatWhen(nextBooking)}. Ask me what to bring or what happens next.` : 'Your account is open. Ask me about tattoo styles, booking preparation, aftercare, or what happens next.',
         suggestion: 'What should I know before my appointment?',
       }
@@ -3543,12 +3590,13 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
         }
 
   const collectorBookyActive = isCollector && (activeTab === 'you' || (activeTab === 'wall' && Boolean(nextBooking)))
+  const bookyAgent = {
+    id: 'booky', name: 'Saishin', role: 'Booking agent', accent: BOOKY_ACCENT, bloom: BOOKY_ACCENT_RGB, glyph: '◷' as ReactNode,
+    opener: `${activeBookings.length} active ${activeBookings.length === 1 ? 'booking is' : 'bookings are'} loaded. Ask me about gaps, follow-up, or scheduling risk.`,
+    suggestion: 'Show me the next gap worth filling.',
+  }
   const pageAgent = activeTab === 'books' || collectorBookyActive
-    ? {
-        id: 'booky', name: 'Saishin', role: 'Booking agent', accent: BOOKY_ACCENT, bloom: BOOKY_ACCENT_RGB, glyph: '◷' as ReactNode,
-        opener: `${activeBookings.length} active ${activeBookings.length === 1 ? 'booking is' : 'bookings are'} loaded. Ask me about gaps, follow-up, or scheduling risk.`,
-        suggestion: 'Show me the next gap worth filling.',
-      }
+    ? bookyAgent
     : isCollector && activeTab === 'wall'
       ? {
           id: 'xar', name: 'Shishin', role: 'Shop agent', accent: 'var(--alt-sky)', bloom: '99,186,223', glyph: '◈' as ReactNode,
@@ -3610,16 +3658,15 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
             opener: 'Your staff account controls are ready in the Hub.',
             suggestion: 'Show me the account controls.',
           }
-        : null
+        : agentOverrideId === 'booky'
+          ? bookyAgent
+          : null
   const agent = accountAgent ?? pageAgent
   const selectedBookyBooking = selectedBookyBookingId
     ? bookings.find((booking) => booking.id === selectedBookyBookingId) ?? null
     : null
 
   const agentLines = agentThreads[agent.id] ?? [{ id: `${agent.id}-opener`, from: 'agent', body: agent.opener }]
-  const mercuryConversationActive = (agent.id === 'mercury' || agent.id === 'pulse') && Boolean(selectedMercuryConversation)
-  const mercuryModeAccent = mercuryConversationActive ? '#C8B2F0' : agent.accent
-  const mercuryModeBloom = mercuryConversationActive ? '200,178,240' : agent.bloom
   const bookyDebriefActive = agent.id === 'booky' && agentChatMode !== 'full'
   // Collectors open Connections over You, since they have no Hub tab.
   const hubWorkflowActive = (activeTab === 'hub' || activeTab === 'club' || (isCollector && activeTab === 'you')) && agentChatMode === 'hub-workflow-full'
@@ -3658,8 +3705,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
       lines: displayedAgentLines,
       context: {
         portal_tab: activeTab,
-        conversation_id: (agent.id === 'mercury' || agent.id === 'pulse') ? selectedMercuryConversationId : undefined,
-        conversation_name: (agent.id === 'mercury' || agent.id === 'pulse') && selectedMercuryConversation
+        conversation_id: agent.id === 'mercury' ? selectedMercuryConversationId : undefined,
+        conversation_name: agent.id === 'mercury' && selectedMercuryConversation
           ? conversationTitle(selectedMercuryConversation)
           : undefined,
         selected_date: bookyDebriefActive ? selectedBookyDate : undefined,
@@ -3743,16 +3790,14 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     setAgentChatWorking(false)
     setAgentChatLaunch('direct')
     setAgentOverrideId(null)
+    // A closed panel has no mode left over, so the next question starts plain.
+    setAgentChatMode('full')
     if (agent.id === 'booky') {
       setSelectedBookyDate(null)
       setSelectedBookyBookingId(null)
     }
-    if ((agent.id === 'mercury' || agent.id === 'pulse') && selectedMercuryConversationId) {
-      setSelectedMercuryConversationId(null)
-      navigate(`${ROUTES.DASHBOARD}?portal=table`, { replace: true })
-    }
     if (activeTab === 'hub' || activeTab === 'club') setSelectedHubWorkflow(null)
-  }, [activeTab, agent.id, navigate, selectedMercuryConversationId])
+  }, [activeTab, agent.id])
 
   const requestAgentChatClose = useCallback(() => {
     if (!agentChatOpen || agentChatClosing) return
@@ -3806,6 +3851,10 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     const y = origin ? origin.top + origin.height / 2 - (sheetRect.top + sheetRect.height / 2) : foldedY
     const scaleX = origin ? gsap.utils.clamp(.08, .88, origin.width / sheetRect.width) : 1
     const scaleY = origin ? gsap.utils.clamp(.045, .62, origin.height / sheetRect.height) : 1
+    // The sheet's own resting radius: rounded for the 12% chat sheet, square
+    // for a page-placement workflow that fills the shell.
+    const restingRadius = sheet.style.borderRadius || '22px 22px 0 0'
+    const restingClipRound = restingRadius === '0' || restingRadius === '0px' ? '0' : '22px 22px 0 0'
     const finishOpen = (contextSafe ?? ((callback: () => void) => callback))(() => {
       agentPanelTimelineRef.current = null
     })
@@ -3835,23 +3884,23 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
           transformOrigin: '50% 50%',
           borderRadius: origin.borderRadius,
           autoAlpha: .22,
-          filter: `blur(${Math.min(7, Math.max(3, 7 - scaleX * 5))}px)`,
-          willChange: 'transform,opacity,filter,border-radius',
+          // Transform and opacity only: a blur filter on a full-screen sheet
+          // repaints every frame on a phone and was the main source of jank.
+          willChange: 'transform,opacity',
         }, 0)
-        .set([header, ...stageContent], { y: 14, autoAlpha: 0, willChange: 'transform,opacity' }, 0)
+        .set([header, ...stageContent], { y: 12, autoAlpha: 0, willChange: 'transform,opacity' }, 0)
         .to(sheet, {
           x: 0,
           y: 0,
           scaleX: 1,
           scaleY: 1,
-          borderRadius: '22px 22px 0 0',
+          borderRadius: restingRadius,
           autoAlpha: 1,
-          filter: 'blur(0px)',
-          duration: .54,
+          duration: .42,
           ease: 'expo.out',
         }, 0)
-        .to(header, { y: 0, autoAlpha: 1, duration: .3, ease: 'power3.out' }, .14)
-        .to(stageContent, { y: 0, autoAlpha: 1, duration: .34, ease: 'power3.out', stagger: .035 }, .2)
+        .to(header, { y: 0, autoAlpha: 1, duration: .24, ease: 'power3.out' }, .1)
+        .to(stageContent, { y: 0, autoAlpha: 1, duration: .28, ease: 'power3.out', stagger: .025 }, .14)
 
       if (originElement?.isConnected) {
         timeline
@@ -3862,21 +3911,21 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
       timeline
         .fromTo(sheet, {
           y: foldedY,
-          clipPath: 'inset(100% 0 0 0 round 22px 22px 0 0)',
+          clipPath: `inset(100% 0 0 0 round ${restingClipRound})`,
           autoAlpha: 1,
           willChange: 'transform,clip-path',
         }, {
           y: 0,
-          clipPath: 'inset(0% 0 0 0 round 22px 22px 0 0)',
+          clipPath: `inset(0% 0 0 0 round ${restingClipRound})`,
           autoAlpha: 1,
-          duration: .5,
+          duration: .4,
           ease: 'power4.out',
         }, 0)
-        .fromTo(stageContent, { y: 14, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: .32, ease: 'power3.out', stagger: .035 }, .16)
+        .fromTo(stageContent, { y: 12, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: .26, ease: 'power3.out', stagger: .025 }, .12)
     }
 
     if (scrim) {
-      timeline.fromTo(scrim, { autoAlpha: 0 }, { autoAlpha: 1, duration: .34, ease: 'power1.out' }, .04)
+      timeline.fromTo(scrim, { autoAlpha: 0 }, { autoAlpha: 1, duration: .26, ease: 'power1.out' }, .02)
     }
     if (messageWords.length) {
       timeline.fromTo(messageWords, {
@@ -3935,6 +3984,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     const y = origin ? origin.top + origin.height / 2 - (sheetRect.top + sheetRect.height / 2) : foldedY
     const scaleX = origin ? gsap.utils.clamp(.08, .88, origin.width / sheetRect.width) : 1
     const scaleY = origin ? gsap.utils.clamp(.045, .62, origin.height / sheetRect.height) : 1
+    const restingClipRound = sheet.style.borderRadius === '0' || sheet.style.borderRadius === '0px' ? '0' : '22px 22px 0 0'
     const finishClose = (contextSafe ?? ((callback: () => void) => callback))(() => finalizeAgentChatClose())
 
     agentPanelTimelineRef.current?.kill()
@@ -3946,10 +3996,10 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     const timeline = gsap.timeline({ defaults: { overwrite: 'auto' }, onComplete: finishClose })
     agentPanelTimelineRef.current = timeline
     timeline
-      .to(stageContent, { y: 10, autoAlpha: 0, duration: .16, ease: 'power2.in', stagger: .018 }, 0)
-      .to(header, { y: -8, autoAlpha: 0, duration: .18, ease: 'power2.in' }, .04)
+      .to(stageContent, { y: 10, autoAlpha: 0, duration: .14, ease: 'power2.in', stagger: .012 }, 0)
+      .to(header, { y: -8, autoAlpha: 0, duration: .14, ease: 'power2.in' }, .03)
 
-    if (scrim) timeline.to(scrim, { autoAlpha: 0, duration: .24, ease: 'power1.in' }, 0)
+    if (scrim) timeline.to(scrim, { autoAlpha: 0, duration: .2, ease: 'power1.in' }, 0)
 
     if (hasOrigin && origin) {
       timeline.to(sheet, {
@@ -3960,23 +4010,22 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
         transformOrigin: '50% 50%',
         borderRadius: origin.borderRadius,
         autoAlpha: .08,
-        filter: 'blur(5px)',
-        duration: .38,
+        duration: .3,
         ease: 'power4.in',
-        willChange: 'transform,opacity,filter,border-radius',
-      }, .06)
+        willChange: 'transform,opacity',
+      }, .04)
       if (originElement?.isConnected) {
         timeline.fromTo(originElement, { scale: .96 }, { scale: 1, duration: .24, ease: 'back.out(1.7)', clearProps: 'transform' }, .24)
       }
     } else {
       timeline.to(sheet, {
         y: foldedY,
-        clipPath: 'inset(100% 0 0 0 round 22px 22px 0 0)',
+        clipPath: `inset(100% 0 0 0 round ${restingClipRound})`,
         autoAlpha: 1,
-        duration: .38,
+        duration: .3,
         ease: 'power4.in',
         willChange: 'transform,clip-path',
-      }, .06)
+      }, .04)
     }
   }, {
     scope: portalRootRef,
@@ -4277,8 +4326,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     }
   }
 
-  const sendAgentMessage = async () => {
-    const text = agentChatDraft.trim()
+  const sendAgentMessage = async (message = agentChatDraft) => {
+    const text = message.trim()
     if (!text || agentChatWorking) return
 
     const requestAgent = agent
@@ -4323,13 +4372,13 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
           agent_id: requestAgent.id,
           agent_name: requestAgent.name,
           agent_role: requestAgent.role,
-          conversation_id: (requestAgent.id === 'mercury' || requestAgent.id === 'pulse') ? selectedMercuryConversationId : undefined,
-          conversation_name: (requestAgent.id === 'mercury' || requestAgent.id === 'pulse') && selectedMercuryConversation ? conversationTitle(selectedMercuryConversation) : undefined,
+          conversation_id: requestAgent.id === 'mercury' ? selectedMercuryConversationId : undefined,
+          conversation_name: requestAgent.id === 'mercury' && selectedMercuryConversation ? conversationTitle(selectedMercuryConversation) : undefined,
           selected_date: requestIsDebrief ? selectedBookyDate : undefined,
           booking_id: requestIsDebrief ? selectedBookyBooking?.id : undefined,
           booking_reference: requestIsDebrief ? selectedBookyBooking?.reference_code : undefined,
           hub_workflow: requestIsContextWorkflow ? selectedHubWorkflow : undefined,
-          instruction: `Operate as ${requestAgent.name}, the ${requestAgent.role}. Stay inside the current Ryozan portal context. Use available live data and do not invent missing records.${(requestAgent.id === 'mercury' || requestAgent.id === 'pulse') && selectedMercuryConversationId ? ' Assist with the selected Courier thread and preserve its real record as the source of truth.' : ''}${requestIsDebrief && selectedBookyBooking ? ' Answer specifically about the selected booking inquiry and preserve its reference as the source of truth.' : requestIsDebrief ? ' Answer specifically about the selected calendar day.' : ''}${requestIsContextWorkflow ? ` Answer specifically about the active portal workflow and preserve staged versus persisted state. ${HUB_UPLOAD_AGENT_CONTEXT[selectedHubWorkflow as HubWorkflowKind] ?? ''}` : ''}`,
+          instruction: `Operate as ${requestAgent.name}, the ${requestAgent.role}. Stay inside the current Ryozan portal context. Use available live data and do not invent missing records.${requestAgent.id === 'mercury' && selectedMercuryConversationId ? ' Assist with the selected Courier thread and preserve its real record as the source of truth.' : ''}${requestIsDebrief && selectedBookyBooking ? ' Answer specifically about the selected booking inquiry and preserve its reference as the source of truth.' : requestIsDebrief ? ' Answer specifically about the selected calendar day.' : ''}${requestIsContextWorkflow ? ` Answer specifically about the active portal workflow and preserve staged versus persisted state. ${HUB_UPLOAD_AGENT_CONTEXT[selectedHubWorkflow as HubWorkflowKind] ?? ''}` : ''}`,
         },
       })
       if (requestId !== agentChatRequestRef.current) return
@@ -4379,6 +4428,19 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
 
   const [approvedBookings, setApprovedBookings] = useState<Record<string, Booking>>({})
 
+  // The caller's own client waivers waiting for a signature. undefined while
+  // loading, null when the list could not be read.
+  const [waiversToSign, setWaiversToSign] = useState<WaiverListItem[] | null>()
+  useEffect(() => {
+    if (activeTab !== 'home' || !canUseArtistHub) return
+    let current = true
+    waiverApi.list({ status: 'pending_review', limit: 50 }).then(
+      (result) => { if (current) setWaiversToSign(result.waivers) },
+      () => { if (current) setWaiversToSign(null) },
+    )
+    return () => { current = false }
+  }, [activeTab, canUseArtistHub])
+
   // "Message to coordinate" leaves the Booky card for the booking's own thread.
   const messageBookingThread = async (booking: Booking) => {
     try {
@@ -4399,7 +4461,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     }
   }
 
-  const openBookyBooking = (listedBooking: Booking, trigger: HTMLButtonElement) => {
+  const openBookyBooking = (listedBooking: Booking, trigger?: HTMLButtonElement) => {
     // The Books list comes from the parent load; an approval made here must win
     // over that stale row so reopening the card cannot approve twice.
     const booking = approvedBookings[listedBooking.id] ?? listedBooking
@@ -4443,10 +4505,12 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
             participantCount={undefined}
             loading={false}
             onOpenImage={(url) => window.open(url, '_blank', 'noopener,noreferrer')}
+            slotsAsButtons={canApproveBooking(role, user?.id, booking.artist_id) && isApprovableStatus(booking.status) && booking.deposit_authorization_status !== 'authorized'}
           >
             {canApproveBooking(role, user?.id, booking.artist_id) && isApprovableStatus(booking.status) && (
               <BookingApprovalPanel
                 booking={booking}
+                bare
                 onApproved={(result) => setApprovedBookings((prev) => ({ ...prev, [booking.id]: result.booking }))}
                 onMessage={() => void messageBookingThread(booking)}
                 messageLabel="Message to coordinate a time"
@@ -4457,7 +4521,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
       ),
     }])
     captureAgentChatOrigin(trigger)
-    setAgentOverrideId(null)
+    // Books already belongs to Booky. Anywhere else, Booky comes to the page.
+    setAgentOverrideId(activeTab === 'books' ? null : 'booky')
     setAgentChatMode('booky-debrief-full')
     setSelectedBookyDate(booking.scheduled_date ?? booking.preferred_date)
     setSelectedBookyBookingId(booking.id)
@@ -4567,7 +4632,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
 
     captureAgentChatOrigin(anchor)
     setHubWorkflowLines([{
-      id: `hub-${kind}-${Date.now()}`,
+      id: newLineId(`hub-${kind}`),
       from: 'agent',
       presentation: 'card',
       body,
@@ -4608,19 +4673,27 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     setAgentChatOpen(true)
   }
 
+  // Read through a ref so a retargeted tab tap does not hand PortalMotion a
+  // new callback mid-exit, which would restart the exit animation.
+  const pendingTabRef = useRef(pendingTab)
+  useEffect(() => { pendingTabRef.current = pendingTab }, [pendingTab])
   const completeTabTransition = useCallback(() => {
-    if (!pendingTab) return
-    const nextTab = pendingTab
+    const nextTab = pendingTabRef.current
+    if (!nextTab) return
     setActiveTab(nextTab)
     setPendingTab(null)
     navigate(`${ROUTES.DASHBOARD}?portal=${encodeURIComponent(nextTab)}`, { replace: true })
     window.requestAnimationFrame(() => {
       portalRootRef.current?.querySelector<HTMLElement>('.ryozan-portal-scroll')?.scrollTo({ top: 0 })
     })
-  }, [navigate, pendingTab])
+  }, [navigate])
 
   function selectTab(id: string) {
-    if (id === activeTab || pendingTab) return
+    // A tap on another tab while the current page is still leaving retargets
+    // the transition instead of being dropped: the exit finishes once and
+    // lands on the latest choice. Tapping the page that is already leaving
+    // does nothing.
+    if (id === (pendingTab ?? activeTab) || (pendingTab && id === activeTab)) return
     setAccountOpen(false)
     setAgentOverrideId(null)
     setAgentChatOpen(false)
@@ -4633,7 +4706,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     setHubSurface('home')
     // Leaving the tab closes an open collector thread, so the INBOX list is
     // what comes back on return.
-    if (collectorThreadId) closeCollectorThread()
+    if (threadId) closeThread()
     if (id === 'table') loadConversations()
     if (id === 'hub' && canUseArtistHub) loadArtistProfile()
     if (id === 'club') loadClub()
@@ -4654,7 +4727,6 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     setAgentChatLaunch('fab')
     setAgentChatMode('full')
     if (activeTab === 'table') {
-      mercuryThreadRequestRef.current += 1
       setSelectedMercuryConversationId(null)
       setAgentThreads((threads) => ({
         ...threads,
@@ -4668,9 +4740,93 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     setAgentToolsOpen(false)
     setAgentChatOpen(true)
   } : undefined
-  // A client books through the page agent: the signed-in booking flow belongs to
-  // the studio's own artists, and the mobile portal has no separate booking tab.
-  const openBooking = () => isCollector && openPageAgent ? openPageAgent() : navigate(isCollector ? ROUTES.BOOK : ROUTES.BOOKINGS)
+  // The booking form is its own page, outside the portal's routes. It works
+  // with no assistant set up, so a client is never sent to a chat to book.
+  const openBooking = () => isCollector ? window.location.assign('/book') : navigate(ROUTES.BOOKINGS)
+
+  // Home is one deck: the next session, then what is waiting on this person.
+  // A card only shows when there is something in it, and each kind of work
+  // gets one card, so the deck never grows past four.
+  const homeDeck: NonNullable<ComponentProps<typeof HomeScreen>['deck']> = []
+  if (activeTab === 'home' && !loading) {
+    const requests = isCollector ? [] : requestsToAnswer(bookings, { role, id: user?.id }, approvedBookings)
+    const [request] = requests
+    if (request) {
+      const askedFor = requestedBookingSlots(request)[0]
+      // eslint-disable-next-line react-hooks/refs -- the refs are read when it is pressed, not while drawing
+      homeDeck.push({
+        id: 'requests',
+        look: 'huddl',
+        eyebrow: 'Booking request',
+        meta: requests.length > 1 ? `1 of ${requests.length}` : undefined,
+        title: bookingTitle(request),
+        detail: `Asked ${dayName(request.created_at)}. ${bookingSubject(request)}`,
+        images: request.reference_urls ?? undefined,
+        rows: [
+          { label: 'Wants', value: askedFor ? formatRequestedSlot(askedFor.date, askedFor.time) : 'Any day' },
+          ...(role === 'artist' ? [] : [{ label: 'Artist', value: request.artist_name ?? 'Not set' }]),
+        ],
+        ctaLabel: 'Review and book',
+        onCta: (trigger) => openBookyBooking(request, trigger),
+        ...(requests.length > 1 ? { secondaryLabel: `See all ${requests.length}`, onSecondary: () => selectTab('books') } : null),
+      })
+    }
+
+    const threads = unreadThreads(knownConversations)
+    const [thread] = threads
+    if (thread) {
+      const words = lastWords(thread)
+      // eslint-disable-next-line react-hooks/refs -- the refs are read when it is pressed, not while drawing
+      homeDeck.push({
+        id: 'messages',
+        look: 'courier',
+        eyebrow: 'Message',
+        meta: threads.length > 1 ? `1 of ${threads.length}` : undefined,
+        title: conversationTitle(thread),
+        detail: `${thread.unread_count === 1 ? 'One new message' : `${thread.unread_count} new messages`}, last one ${dayName(thread.last_message?.created_at ?? thread.updated_at)}.`,
+        quote: words || undefined,
+        ctaLabel: 'Read and reply',
+        onCta: (trigger) => void openConversation(thread, trigger),
+        ...(threads.length > 1 ? { secondaryLabel: `See all ${threads.length}`, onSecondary: () => selectTab('table') } : null),
+      })
+    } else if (messagesFailed && conversationState !== 'ready') {
+      homeDeck.push({
+        id: 'messages-failed', look: 'courier', eyebrow: 'Messages', title: 'Your messages did not load',
+        detail: 'There may be some waiting. Nothing was lost.', ctaLabel: 'Try again', onCta: () => window.location.reload(),
+      })
+    }
+
+    if (waiversToSign?.length) {
+      homeDeck.push({
+        id: 'waivers',
+        look: 'codex',
+        eyebrow: 'Waivers',
+        meta: `${waiversToSign.length} to sign`,
+        title: `${waiversToSign.length} ${waiversToSign.length === 1 ? 'waiver needs' : 'waivers need'} your name`,
+        detail: 'Your clients already signed.',
+        lines: waiversToSign.slice(0, 3).map((waiver) => waiver.guest_name || waiver.reference_code || 'Client'),
+        ctaLabel: 'Open and sign',
+        onCta: () => navigate(`${ROUTES.DASHBOARD}?portal=hub&panel=codex&category=waivers`),
+      })
+    } else if (waiversToSign === null) {
+      homeDeck.push({
+        id: 'waivers-failed', look: 'codex', eyebrow: 'Waivers', title: 'Your waivers did not load',
+        detail: 'There may be some to sign.', ctaLabel: 'Try again', onCta: () => window.location.reload(),
+      })
+    }
+
+    if (isCollector) {
+      homeDeck.push({
+        id: 'book',
+        look: 'house',
+        eyebrow: 'Book',
+        title: nextBooking ? 'Thinking about the next one?' : 'Ready for a tattoo?',
+        detail: 'Pick an artist, send your idea and a few pictures, and choose a day.',
+        ctaLabel: 'Book something new',
+        onCta: openBooking,
+      })
+    }
+  }
 
   let page: ReactNode
   if (isCollector && activeTab === 'wall') {
@@ -4703,19 +4859,22 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
   } else if (activeTab === 'books') {
     page = <BooksPage bookings={bookings} loading={loading} loadError={loadError} nowMs={now} selectedDate={selectedBookyDate} cueDate={calendarCueDate} onOpenDay={openBookyDebrief} onOpenBooking={openBookyBooking} onOpenBooks={() => navigate(ROUTES.BOOKINGS)} headerAction={accountAction} />
   } else if (activeTab === 'table') {
-    page = collectorThread ? (
-      <CollectorThreadPage
-        key={collectorThread.id}
-        conversation={collectorThread}
-        messages={collectorThreadMessages}
-        state={collectorThreadState}
+    page = openThread ? (
+      <CourierThreadPage
+        key={openThread.id}
+        conversation={openThread}
+        messages={threadMessages}
+        state={threadState}
         currentUserId={user?.id}
-        draft={collectorDraft}
-        sending={collectorSending}
-        sendError={collectorSendError}
-        onDraftChange={setCollectorDraft}
-        onSend={() => void sendCollectorMessage()}
-        onRetry={() => void loadCollectorThread(collectorThread.id, { showLoading: true })}
+        actingForId={user?.proxy_for}
+        staff={threadStaff}
+        draft={threadDraft}
+        media={threadMedia}
+        sending={threadSending}
+        sendError={threadSendError}
+        onDraftChange={setThreadDraft}
+        onSend={() => void sendThreadMessage()}
+        onRetry={() => void loadThread(openThread.id, { showLoading: true })}
       />
     ) : (
       <InboxPage conversations={conversationRows} state={conversationState} query={courierQuery} onOpenConversation={(conversation, trigger) => void openConversation(conversation, trigger)} onDeleteConversation={deleteMercuryConversation} onCreateMemory={createMercuryMemorySuggestion} canCreateMemory={canUsePortalAi} />
@@ -4759,7 +4918,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
           setAgentChatOpen(false)
           navigate(`${ROUTES.DASHBOARD}?portal=hub&panel=agents`, { replace: true })
         }}
-        canManageAgents={user?.role === 'founder' || user?.role === 'admin'}
+        canManageAgents={agentEvolution && (user?.role === 'founder' || user?.role === 'admin')}
+        onOpenWebsite={user?.role === 'founder' ? () => navigate(ROUTES.WEBSITE) : undefined}
         onEditProfile={() => navigate(`${ROUTES.ARTIST_PROFILE}?tab=settings`)}
         onOpenBio={() => navigate(`${ROUTES.ARTIST_PROFILE}?tab=profile`)}
         onOpenSpecialties={() => navigate(`${ROUTES.ARTIST_PROFILE}?tab=profile`)}
@@ -4799,11 +4959,12 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
         <HomeScreen
           role={isCollector ? 'collector' : 'staff'}
           title="Home"
-          meta={meta}
+          meta={isCollector ? metaDate : meta}
           headerAction={accountAction}
-          pass={pass}
-          galaLine={isCollector ? undefined : galaLine}
-          galaGlyph={isCollector ? undefined : isFounderOrAdmin ? '✦' : <SpyderMark size={15} />}
+          // An empty pass only shows when there is nothing else to show.
+          pass={loading || loadError || homeBooking || !homeDeck.length ? pass : undefined}
+          deck={homeDeck}
+          deckLabel={isCollector ? 'Your bookings and messages' : 'Waiting on you'}
           today={isCollector ? undefined : schedule}
         />
       </div>
@@ -4873,6 +5034,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
             { id: 'account-settings', label: 'Account settings', value: 'Open', onSelect: openAccountSettings },
             ...(canUseArtistConnections ? [{ id: 'connections', label: 'Connections', value: 'Open', onSelect: () => { setAccountOpen(false); openArtistConnections() } }] : []),
             ...(realRole === 'founder' ? [{ id: 'team', label: 'Team', value: 'Open', onSelect: () => { setAccountOpen(false); navigate(ROUTES.ADMIN_USERS) } }] : []),
+            ...(realRole === 'founder' ? [{ id: 'website', label: 'Your website', value: 'Build', onSelect: () => { setAccountOpen(false); navigate(ROUTES.WEBSITE) } }] : []),
             ...(realRole === 'founder' ? [{ id: 'studio-settings', label: 'Studio settings', value: 'Open', onSelect: showStudioSettings }] : []),
             ...(role === 'artist' ? [{ id: 'artist-tour', label: 'Replay portal walkthrough', value: 'Start', onSelect: () => { setAccountOpen(false); setActiveTab('hub'); setArtistTourVisible(true) } }] : []),
             { id: 'app-settings', label: 'App and privacy', value: 'Open', onSelect: () => { setAccountOpen(false); navigate(ROUTES.APP_SETTINGS) } },
@@ -4908,7 +5070,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
   ) : null
 
   return (
-    <div ref={portalRootRef} className={`ryozan-mobile-portal-home${collectorThread ? ' has-courier-thread' : ''}`}>
+    <div ref={portalRootRef} className={`ryozan-mobile-portal-home${openThread ? ' has-courier-thread' : ''}`}>
       <PortalViewportDebug enabled={viewportDebug} />
       {/* The enter threshold used to play here, which meant every login showed
           "Welcome Stranger" twice: once from LoginGate's LogoLoader on the way
@@ -4920,27 +5082,38 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
         onSelectTab={selectTab}
         agentAccent={agent.accent}
         agentBloomRgb={agent.bloom}
-        // No agent mark over a client's own thread: the one composer on that
+        // No agent mark over an open thread: the one composer on that
         // screen sends to a person, and a floating agent beside it invites the
         // exact confusion this screen exists to remove.
-        agentGlyph={collectorThread || !canUsePortalAi ? undefined : agent.glyph}
-        agentName={collectorThread || !canUsePortalAi ? undefined : agent.name}
+        agentGlyph={openThread || !canUsePortalAi ? undefined : agent.glyph}
+        agentName={openThread || !canUsePortalAi ? undefined : agent.name}
         onOpenAgent={openPageAgent}
+        // eslint-disable-next-line react-hooks/refs -- the refs are read when it is pressed, not while drawing
+        onAskAgent={openPageAgent ? (text) => {
+          openPageAgent()
+          void sendAgentMessage(text)
+        } : undefined}
+        agentBusy={agentChatWorking}
         header={activeTab === 'table' ? (
-          collectorThread ? (
+          openThread ? (
             <div className="ryozan-collector-thread-bar">
-              <button type="button" className="ryozan-collector-thread-bar__back" onClick={closeCollectorThread}>
+              <button type="button" className="ryozan-collector-thread-bar__back" onClick={closeThread}>
                 <span aria-hidden="true">←</span> Inbox
               </button>
-              <span>
-                <strong>{conversationTitle(collectorThread)}</strong>
-                <small>{conversationThreadMeta(collectorThread)}</small>
+              <span className="ryozan-collector-thread-bar__title">
+                <strong>{conversationTitle(openThread)}</strong>
+                <small>{conversationThreadMeta(openThread)}</small>
               </span>
+              {!isCollector && canUsePortalAi ? (
+                <IconButton label={`Ask Taisō about ${conversationTitle(openThread)}`} shape="pill" onClick={() => askMercuryAbout(openThread)}>
+                  <MercuryMark />
+                </IconButton>
+              ) : null}
               {accountAction}
             </div>
           ) : (
             <>
-              <PageTitle action={accountAction}>Courier</PageTitle>
+              <PageTitle action={accountAction}>Inbox</PageTitle>
               <CourierCommandbar query={courierQuery} onQueryChange={setCourierQuery} onOpenRolodex={openMercuryRolodex} onCompose={openMercuryCompose} actionsAvailable={canOpenMercuryContacts} />
             </>
           )
@@ -4952,17 +5125,18 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
             <AgentChatSheet
               open={agentChatOpen}
               onClose={requestAgentChatClose}
-            placement="full"
-            ariaLabel={artistScrollWorkflowActive ? 'Spyder Artist Scroll' : bookyDebriefActive ? 'Booky debrief' : hubWorkflowActive ? `${agent.name} Hub workflow` : undefined}
+            // Every thread opens as a page: Hub workflows, Booky's debrief,
+            // Courier threads and plain agent chat all fill the shell to the
+            // top edge, and what they show fills the thread (no nested box).
+            placement="page"
+            ariaLabel={artistScrollWorkflowActive ? 'Artist Scroll help' : bookyDebriefActive ? 'Booky debrief' : hubWorkflowActive ? `${agent.name} Hub workflow` : undefined}
             scrim={agent.id !== 'booky'}
-            agentName={mercuryConversationActive && selectedMercuryConversation ? conversationTitle(selectedMercuryConversation) : agent.name}
-            agentGlyph={mercuryConversationActive ? <MercuryMark /> : agent.glyph}
-            accent={mercuryModeAccent}
-            accentRgb={mercuryModeBloom}
-            status={mercuryConversationActive
-              ? 'Courier'
-              : artistScrollWorkflowActive
-              ? 'Artist Scroll · Spyder guided fill'
+            agentName={agent.name}
+            agentGlyph={agent.glyph}
+            accent={agent.accent}
+            accentRgb={agent.bloom}
+            status={artistScrollWorkflowActive
+              ? 'Artist Scroll · guided fill'
               : bookyDebriefActive && selectedBookyBooking
               ? selectedBookyBooking.reference_code || bookingTitle(selectedBookyBooking)
               : bookyDebriefActive && selectedBookyDate
@@ -4973,7 +5147,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
             lines={renderedAgentLines}
             working={agentChatWorking}
             dock={canUsePortalAi ? agentToolsPanel : undefined}
-            composer={!canUsePortalAi && !mercuryConversationActive ? undefined : (
+            composer={!canUsePortalAi ? undefined : (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {canUsePortalAi ? (
                   <button
@@ -4985,7 +5159,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
                         setAgentToolsOpen(true)
                       }
                     }}
-                    aria-label={mercuryConversationActive ? 'Mercury Playing Cards' : `${agent.name} tools`}
+                    aria-label={`${agent.name} tools`}
                     aria-pressed={agentToolsOpen}
                     style={{
                       flexShrink: 0,
@@ -4997,14 +5171,14 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
                       border: 0,
                       borderRadius: '50%',
                       background: 'transparent',
-                      color: mercuryModeAccent,
+                      color: agent.accent,
                       fontSize: 28,
                       lineHeight: 1,
                       textShadow: '0 0 10px, 0 0 22px',
                       cursor: 'pointer',
                     }}
                   >
-                    {mercuryConversationActive ? <MercuryMark /> : agent.glyph}
+                    {agent.glyph}
                   </button>
                 ) : null}
                 <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex' }}>
@@ -5026,24 +5200,21 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
                         textOverflow: 'ellipsis',
                       }}
                     >
-                      {mercuryConversationActive && selectedMercuryConversation
-                        ? `Message ${conversationTitle(selectedMercuryConversation)}`
-                        : artistScrollWorkflowActive
-                          ? 'Ask Spyder about this Artist Scroll'
+                      {artistScrollWorkflowActive
+                          ? 'Ask about this Artist Scroll'
                           : bookyDebriefActive
                             ? 'Ask Booky about this day'
                             : agent.suggestion}
                     </span>
                   ) : null}
                   <input
-                    aria-label={mercuryConversationActive && selectedMercuryConversation ? `Message ${conversationTitle(selectedMercuryConversation)}` : `Message ${agent.name}`}
+                    aria-label={`Message ${agent.name}`}
                     value={agentChatDraft}
                     onChange={(event) => setAgentChatDraft(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
                         event.preventDefault()
-                        if (mercuryConversationActive) void sendMercuryCollectorMessage()
-                        else void sendAgentMessage()
+                        void sendAgentMessage()
                       } else if ((event.key === 'Tab' || event.key === 'ArrowRight') && !agentChatDraft) {
                         event.preventDefault()
                         setAgentChatDraft(agent.suggestion)
@@ -5067,11 +5238,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
                 </div>
                 <button
                   type="button"
-                  aria-label={mercuryConversationActive && selectedMercuryConversation ? `Send to ${conversationTitle(selectedMercuryConversation)}` : (agent.id === 'mercury' || agent.id === 'pulse') ? 'Ask Taisō' : 'Send'}
-                  onClick={() => {
-                    if (mercuryConversationActive) void sendMercuryCollectorMessage()
-                    else void sendAgentMessage()
-                  }}
+                  aria-label={agent.id === 'mercury' ? 'Ask Taisō' : 'Send'}
+                  onClick={() => void sendAgentMessage()}
                   disabled={!agentChatDraft.trim() || agentChatWorking}
                   style={{
                     flexShrink: 0,
@@ -5079,8 +5247,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
                     padding: '0 18px',
                     borderRadius: 99,
                     border: 0,
-                    background: mercuryModeAccent,
-                    boxShadow: `0 0 18px rgba(${mercuryModeBloom},.5)`,
+                    background: agent.accent,
+                    boxShadow: `0 0 18px rgba(${agent.bloom},.5)`,
                     color: '#12100c',
                     cursor: agentChatDraft.trim() && !agentChatWorking ? 'pointer' : 'default',
                     opacity: agentChatDraft.trim() && !agentChatWorking ? 1 : .45,
@@ -5091,7 +5259,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
                     textTransform: 'uppercase',
                   }}
                 >
-                  {mercuryConversationActive ? 'Send' : (agent.id === 'mercury' || agent.id === 'pulse') ? 'Ask Taisō' : 'Send'}
+                  {agent.id === 'mercury' ? 'Ask Taisō' : 'Send'}
                 </button>
               </div>
             )}

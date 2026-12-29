@@ -8,7 +8,7 @@ WaiverResponse returns a reference code + confirmation data.
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, field_validator, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 
 class WaiverSubmit(BaseModel):
@@ -149,3 +149,24 @@ class CountersignRequest(BaseModel):
     session_duration_minutes: int | None = None  # how long the session lasted
     client_condition_notes: str | None = None  # post-session skin/client condition
     notes: str | None = None  # general artist notes
+
+
+class WaiverCountersignQueue(BaseModel):
+    """The caller's own client waivers waiting for their countersignature."""
+
+    waivers: list[WaiverListItem]
+    total: int
+
+
+class WaiverCountersignAllRequest(BaseModel):
+    """Body for POST /waiver/countersign-all."""
+
+    signature_data: str = Field(min_length=1, max_length=2_000_000)  # base64 PNG or the saved signature link
+    waiver_ids: list[uuid.UUID] | None = Field(default=None, max_length=50)  # omit to sign the whole queue
+    client_condition_notes: str | None = Field(default=None, max_length=500)
+
+
+class WaiverCountersignAllResponse(BaseModel):
+    signed: list[str]
+    skipped: list[str]
+    artist_name: str | None = None

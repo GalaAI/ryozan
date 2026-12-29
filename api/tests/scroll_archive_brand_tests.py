@@ -21,7 +21,6 @@ import reportlab.rl_config
 from app.core.config import get_settings
 from app.services.email_foundry import (
     STARSEED_TILE_URL,
-    TIGER_MARK_URL,
     render_foundry_email,
     render_gift_card_receipt,
     with_current_email_assets,
@@ -39,8 +38,7 @@ OLD_PACKAGE_MARK = "https://app.ryozan.app/dependencies/@bttco/email-foundry/1.0
 class EmailAssetRewriteTests(unittest.TestCase):
     def test_current_urls_are_served_by_this_deployment(self):
         self.assertEqual(STARSEED_TILE_URL, get_settings().email_asset_url("starseed-tile.png?v=4"))
-        self.assertEqual(TIGER_MARK_URL, get_settings().email_asset_url("tiger-mark.png"))
-        self.assertNotIn("ryozan.app", STARSEED_TILE_URL + TIGER_MARK_URL)
+        self.assertNotIn("ryozan.app", STARSEED_TILE_URL)
 
     def test_rewrites_hosted_package_and_stale_references_once(self):
         html = (
@@ -50,7 +48,7 @@ class EmailAssetRewriteTests(unittest.TestCase):
         )
         out = with_current_email_assets(html)
         self.assertEqual(out.count(STARSEED_TILE_URL), 4)
-        self.assertEqual(out.count(TIGER_MARK_URL), 2)
+        self.assertNotIn("<img", out, "another shop's mark must not reach this shop's email")
         self.assertNotIn("ryozan.app", out)
         self.assertEqual(with_current_email_assets(out), out, "rewriting must be idempotent")
 
@@ -70,7 +68,7 @@ class EmailAssetRewriteTests(unittest.TestCase):
             ).html_body,
         ):
             self.assertIn(STARSEED_TILE_URL, html)
-            self.assertIn(TIGER_MARK_URL, html)
+            self.assertNotIn("tiger-mark", html)
             self.assertNotIn("ryozan.app", html)
 
 
@@ -100,7 +98,7 @@ class OwnerArchiveEmailBrandTests(unittest.TestCase):
     def test_uses_foundry_shell_and_links_to_codex(self):
         html = self._html()
         self.assertIn(STARSEED_TILE_URL, html)
-        self.assertIn(TIGER_MARK_URL, html)
+        self.assertNotIn("tiger-mark", html)
         self.assertIn("Artist Scroll // Filed", html)
         self.assertIn("background-color:#d38a68", html)
         self.assertIn(f"category={OWNER_ARCHIVE_SLUG}", html)

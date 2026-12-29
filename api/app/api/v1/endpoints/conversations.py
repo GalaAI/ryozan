@@ -17,13 +17,15 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import async_session, get_db
+from app.core.rate_limit import limiter
 from app.core.routes import ROUTES
 from app.core.security import ROLE_RANK, get_current_user
 from app.models.booking import Booking
@@ -41,7 +43,7 @@ from app.schemas.message import (
     MessageResponse,
     ParticipantResponse,
 )
-from app.services import artifacts
+from app.services import artifacts, courier_uploads
 from app.services.conversation_threads import conversation_reply_to
 from app.services.courier_channels import CourierRouteContext, build_channel_status
 from app.services.email import FROM_SHOP, send_email, should_notify
@@ -58,6 +60,7 @@ from app.services.sms import (
     send_sms,
     send_twilio_whatsapp_text,
 )
+from app.services.storage import fetch_object, storage_key, upload_file
 
 logger = logging.getLogger("ryozan.courier")
 
@@ -94,6 +97,29 @@ class ChannelSendRequest(BaseModel):
     content: str = Field(min_length=1, max_length=1600)
     to: str | None = None
     is_transactional: bool = True
+    #: See MessageCreate.expected_last_message_id.
+    expected_last_message_id: UUID | None = None
+
+
+async def _require_unchanged_thread(
+    conversation_id: UUID, body: "MessageCreate | ChannelSendRequest", db: AsyncSession
+) -> None:
+    """Refuse a send whose sender has not seen the newest message, when the caller names the one it saw.
+
+    The row lock holds until this request commits its own message, so of two
+    sends made from the same view exactly one goes out.
+    """
+    if "expected_last_message_id" not in body.model_fields_set:
+        return
+    await db.execute(select(Conversation.id).where(Conversation.id == conversation_id).with_for_update(key_share=True))
+    latest = await db.scalar(
+        select(Message.id)
+        .where(Message.conversation_id == conversation_id, Message.message_type != "audit")
+        .order_by(desc(Message.created_at))
+        .limit(1)
+    )
+    if latest != body.expected_last_message_id:
+        raise HTTPException(status_code=409, detail="There is a newer message in this conversation. Nothing was sent.")
 
 
 # Helpers
@@ -217,6 +243,11 @@ def _is_staff_viewer(user: User) -> bool:
 
 
 def _message_metadata_for_viewer(message: Message, *, staff: bool) -> str | None:
+    """Message metadata for someone in the conversation, with links to any private photos or videos."""
+    return courier_uploads.with_signed_attachments(message, _safe_message_metadata(message, staff=staff))
+
+
+def _safe_message_metadata(message: Message, *, staff: bool) -> str | None:
     """Keep Booky provider operations private while retaining a safe UI state."""
     if staff or not message.metadata_json:
         return message.metadata_json
@@ -675,7 +706,7 @@ async def list_participants(
     await _verify_participant(conversation_id, current_user.id, db, proxy_for=_proxy_target(current_user))
 
     result = await db.execute(
-        select(ConversationParticipant, User.name)
+        select(ConversationParticipant, User.name, User.role)
         .join(User, ConversationParticipant.user_id == User.id)
         .where(ConversationParticipant.conversation_id == conversation_id)
     )
@@ -689,8 +720,9 @@ async def list_participants(
             role=p.role,
             joined_at=p.joined_at,
             last_read_at=p.last_read_at,
+            is_staff=ROLE_RANK.get(user_role, 0) >= ROLE_RANK["assistant"],
         )
-        for p, name in rows
+        for p, name, user_role in rows
     ]
 
 
@@ -777,6 +809,8 @@ def _courier_notification_email_html(message: Message, delivery: dict[str, Any])
         body_html = "<em>Sent appointment slot options. Tap Open Courier to choose a time.</em>"
     elif message.message_type == "quote_proposal":
         body_html = "<em>Sent a quote. Tap Open Courier to review.</em>"
+    elif media := courier_uploads.describe_media(message.content):
+        body_html = f"<em>{html_escape(media)}. Tap Open Courier to see it.</em>"
     else:
         body_html = "<em>Sent a message. Tap Open Courier to read.</em>"
     safe_sender_name = html_escape(str(delivery.get("sender_name") or "Someone"))
@@ -1209,6 +1243,124 @@ async def _gala_auto_reply(
 # Messages
 
 
+# Types a person may author through this route. Everything else (sms, email,
+# audit, booky_confirmation, ...) is written by the server itself; a posted
+# copy could fake a system receipt.
+USER_AUTHORED_MESSAGE_TYPES = frozenset({"text", "image", "file"})
+# Proposals change a booking's price, deposit or slot once the client acts on
+# them, so only the booking's own artist or a shop manager may author one.
+STAFF_ARTIFACT_MESSAGE_TYPES = frozenset({"quote_proposal", "slot_proposal"})
+
+
+async def _check_authored_message_type(body: MessageCreate, sender: User, db: AsyncSession) -> None:
+    message_type = body.message_type
+    if message_type in USER_AUTHORED_MESSAGE_TYPES:
+        return
+    if message_type not in STAFF_ARTIFACT_MESSAGE_TYPES:
+        raise HTTPException(status_code=422, detail=f"message_type={message_type!r} can't be posted here")
+    if ROLE_RANK.get(sender.role, 0) < ROLE_RANK["assistant"]:
+        raise HTTPException(status_code=403, detail="Only staff can send a proposal")
+    if sender.role == "assistant" or ROLE_RANK.get(sender.role, 0) >= ROLE_RANK["admin"]:
+        return
+    raw_booking_id = (body.artifact_payload or {}).get("booking_id")
+    try:
+        booking = await db.get(Booking, UUID(str(raw_booking_id))) if raw_booking_id else None
+    except ValueError:
+        booking = None
+    if booking is None or booking.artist_id != sender.id:
+        raise HTTPException(status_code=403, detail="Proposals are only for your own bookings")
+
+
+class AttachmentUploadResponse(BaseModel):
+    #: Goes back in the message's metadata as attachments[].key. It opens nothing by itself.
+    key: str
+    type: str
+
+
+@router.post("/{conversation_id}/attachments", response_model=AttachmentUploadResponse, status_code=201)
+@limiter.limit("40/minute")
+async def upload_attachment(
+    request: Request,
+    conversation_id: UUID,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Store one photo or video for a message in this conversation. Nothing is sent until the message is.
+
+    Photos (JPEG, PNG, WebP, HEIC) up to 20 MB, videos (MP4, MOV, WebM) up to 50 MB. Files are private to the
+    conversation; see app.services.courier_uploads.
+    """
+    await _verify_participant(conversation_id, current_user.id, db, proxy_for=current_user.proxy_for)
+    uploader_id = current_user.id
+    # Give the connection back before a slow upload is processed.
+    await db.commit()
+
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(1024 * 1024):
+        total += len(chunk)
+        if total > courier_uploads.MAX_VIDEO_BYTES:
+            raise HTTPException(status_code=413, detail="That file is too big. Videos can be up to 50 MB.")
+        chunks.append(chunk)
+    try:
+        data, mime_type, extension = await asyncio.to_thread(
+            courier_uploads.prepare_upload, b"".join(chunks), file.filename
+        )
+    except courier_uploads.CourierUploadError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+    reference = await upload_file(
+        file_bytes=data,
+        filename=courier_uploads.new_filename(extension),
+        mime_type=mime_type,
+        folder_path=courier_uploads.upload_folder(conversation_id, uploader_id),
+    )
+    key = storage_key(reference)
+    if not key:
+        raise HTTPException(status_code=502, detail="That file could not be saved. Try again.")
+    return AttachmentUploadResponse(key=key, type=mime_type)
+
+
+@router.get("/{conversation_id}/messages/{message_id}/files/{index}")
+@limiter.limit("60/minute")
+async def save_attachment(
+    request: Request,
+    conversation_id: UUID,
+    message_id: UUID,
+    index: int,
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: User = Depends(get_current_user),
+):
+    """One photo or video from a message, for someone in the conversation to save to their own device."""
+    await _verify_participant(conversation_id, current_user.id, db, proxy_for=current_user.proxy_for)
+    result = await db.execute(
+        select(Message).where(Message.id == message_id, Message.conversation_id == conversation_id)
+    )
+    message = result.scalar_one_or_none()
+    found = (
+        courier_uploads.saved_file(
+            message, _safe_message_metadata(message, staff=_is_staff_viewer(current_user)), index
+        )
+        if message
+        else None
+    )
+    # Give the connection back before the file is read.
+    await db.commit()
+    if not found:
+        raise HTTPException(status_code=404, detail="That file can't be saved from here.")
+    key, mime_type, filename = found
+    body = await fetch_object(key)
+    if body is None:
+        raise HTTPException(status_code=502, detail="That file could not be opened. Try again.")
+    return Response(
+        body,
+        media_type=mime_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "private, no-store"},
+    )
+
+
 @router.post("/{conversation_id}/messages", response_model=MessageResponse, status_code=201)
 async def send_message(
     conversation_id: UUID,
@@ -1232,6 +1384,8 @@ async def send_message(
     # Resolve effective sender - proxy users send as their delegator
     effective_sender = await _resolve_effective_user(current_user, db)
     effective_sender_id = effective_sender.id
+    await _check_authored_message_type(body, effective_sender, db)
+    await _require_unchanged_thread(conversation_id, body, db)
 
     # Validate + normalize artifact payload (no-op for plain text)
     artifact_payload: dict | None = None
@@ -1254,12 +1408,17 @@ async def send_message(
             detail=f"unknown message_type={body.message_type!r}",
         )
 
+    try:
+        metadata_json = courier_uploads.claim_attachments(body.metadata_json, conversation_id, current_user.id)
+    except courier_uploads.CourierUploadError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
     msg = Message(
         conversation_id=conversation_id,
         sender_id=effective_sender_id,
         content=body.content,
         message_type=body.message_type,
-        metadata_json=body.metadata_json,
+        metadata_json=metadata_json,
         artifact_payload=artifact_payload,
         artifact_state=artifact_state,
     )
@@ -1300,7 +1459,9 @@ async def send_message(
                 metadata={"conversation_id": str(conversation_id)},
             )
     sender_first = (effective_sender.name or "Someone").split()[0]
-    preview = body.content[:80] + ("..." if len(body.content) > 80 else "") if body.content else "Sent a file"
+    preview = courier_uploads.describe_media(body.content) or (
+        body.content[:80] + ("..." if len(body.content) > 80 else "") if body.content else "Sent a file"
+    )
     conversation_action_url = ROUTES.COURIER_CONVO.format(id=conversation_id)
     for rid in recipient_ids:
         db.add(
@@ -1421,6 +1582,7 @@ async def send_channel_message(
     conv = await db.get(Conversation, conversation_id)
     if not conv:
         raise HTTPException(status_code=404, detail="Conversation not found")
+    await _require_unchanged_thread(conversation_id, body, db)
 
     metadata: dict[str, Any] = {
         "channel": channel,

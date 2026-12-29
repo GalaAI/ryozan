@@ -1,5 +1,8 @@
 /**
- * StudioHomePage: `/` when PUBLIC_SITE_MODE=studio.
+ * StudioHomePage: `/` and `/p/<page>` when PUBLIC_SITE_MODE=studio.
+ *
+ * Shows the website the owner built (WebsitePage) once one is published. Until
+ * then `/` is the plain page below, made from the studio settings alone.
  *
  * Adapted from the original studio home page: hero, story teaser, the artist
  * roster, studio gallery and the booking call to action, on the same
@@ -10,11 +13,15 @@
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Helmet } from 'react-helmet-async'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { SitePage, type SiteData } from '@ryozan/ui'
 import StudioSiteShell from '../../components/studio-site/StudioSiteShell'
+import { useSiteContent } from '../../hooks/useSiteContent'
 import { useStudioSettings } from '../../hooks/useStudioSettings'
-import { artists as artistsApi, type ArtistSummary, type StudioSettings } from '../../lib/api'
+import { artists as artistsApi, studio, type ArtistSummary, type StudioSettings } from '../../lib/api'
 import { artistAvatar, artistSpecialties, heroImageStyle, listedArtists, studioContact, studioName } from '../../lib/studio-site'
+import { siteShop } from '../../lib/studio-website'
+import NotFoundPage from '../NotFoundPage'
 
 export function StudioHomeView({ settings, artists }: { settings: StudioSettings; artists: ArtistSummary[] }) {
   const name = studioName(settings)
@@ -115,17 +122,60 @@ export function StudioHomeView({ settings, artists }: { settings: StudioSettings
   )
 }
 
+/** The website the owner built, or the plain studio page until they publish one. */
 export default function StudioHomePage() {
+  const { slug = '' } = useParams<{ slug?: string }>()
+  const navigate = useNavigate()
   const { settings } = useStudioSettings()
+  const { artists: siteArtists, flash } = useSiteContent()
+  const [site, setSite] = useState<SiteData | null>()
   const [artists, setArtists] = useState<ArtistSummary[]>([])
 
   useEffect(() => {
     let active = true
+    studio.getSite().then(
+      (answer) => { if (active) setSite(answer.site) },
+      () => { if (active) setSite(null) },
+    )
     artistsApi.list()
       .then((list) => { if (active) setArtists(list) })
       .catch(() => { if (active) setArtists([]) })
     return () => { active = false }
   }, [])
 
-  return <StudioHomeView settings={settings} artists={artists} />
+  // Nothing is drawn until the answer is in, so the plain page never flashes before the owner's own.
+  if (site === undefined) return null
+  if (!site) return slug ? <NotFoundPage /> : <StudioHomeView settings={settings} artists={artists} />
+
+  const page = site.pages.find((candidate) => candidate.slug === slug)
+  if (!page) return <NotFoundPage />
+  const name = studioName(settings)
+  const opening = page.parts.find((part) => part.kind === 'hero')
+  const about = opening?.words || settings.site.tagline
+
+  return (
+    // Above PublicLayout's page texture: a studio's site carries only its own look.
+    <div style={{ position: 'relative', zIndex: 10000 }}>
+      <Helmet>
+        <title>{slug ? `${page.name} · ${name}` : name}</title>
+        {about && <meta name="description" content={about} />}
+        <meta property="og:title" content={name} />
+        {about && <meta property="og:description" content={about} />}
+        {opening?.photo && <meta property="og:image" content={opening.photo} />}
+      </Helmet>
+      <SitePage
+        site={site}
+        shop={siteShop(settings)}
+        slug={slug}
+        artists={siteArtists}
+        flash={flash}
+        onNavigate={(href, event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+          event.preventDefault()
+          navigate(href)
+          document.getElementById('root')?.scrollTo?.({ top: 0 })
+        }}
+      />
+    </div>
+  )
 }

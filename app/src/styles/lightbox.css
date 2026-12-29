@@ -79,6 +79,36 @@
   color: var(--gold-vibrant);
 }
 
+/* ── Download button (opt-in via `downloadable`) ── */
+.lightbox-download {
+  position: fixed;
+  top: calc(1.25rem + 44px + 0.75rem);
+  right: 1.25rem;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--bone-white);
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s;
+  z-index: 10000;
+}
+
+.lightbox-download:hover {
+  background: var(--panel-border);
+  border-color: var(--gold-vibrant);
+  color: var(--gold-vibrant);
+}
+
+.lightbox-download:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
 /* ── Arrows — use .nav-arrow--gallery-prev/next from nav-arrows.css ── */
 /* .lightbox-arrow is kept as an alias for backwards compatibility       */
 .lightbox-arrow {

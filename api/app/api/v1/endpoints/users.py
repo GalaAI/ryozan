@@ -36,6 +36,7 @@ from app.services.ai_routing import resolve_ai_lane
 from app.services.demo_account import refuse_if_demo_account
 from app.services.quest_hooks import check_and_complete_quest
 from app.services.reward_engine import grant_configured_reward, profile_is_complete
+from app.services.storage import delete_object
 from app.services.storage import upload_file as upload_to_drive
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -199,8 +200,10 @@ async def delete_my_account(
     """Delete the signed-in person's own account, at once and for good."""
     if not body.confirm:
         raise HTTPException(status_code=400, detail="Confirm that you want to delete your account.")
-    await delete_account(db, current_user, body.password)
+    files = await delete_account(db, current_user, body.password)
     await db.commit()
+    for key in files:
+        await delete_object(key)
     return Response(status_code=204)
 
 

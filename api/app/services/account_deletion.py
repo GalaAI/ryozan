@@ -14,6 +14,7 @@ KEPT_RECORDS is the one list both the API and the app read.
 
 from __future__ import annotations
 
+import json
 import secrets
 from typing import TYPE_CHECKING
 
@@ -33,6 +34,7 @@ from app.models.push_subscription import PushSubscription
 from app.models.user import User, UserIdentityAlias
 from app.services.account_status import password_status
 from app.services.demo_account import refuse_if_demo_account
+from app.services.storage import COURIER_PRIVATE_ROOT, client_reference_key
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -98,8 +100,56 @@ def needs_password(user: User) -> bool:
     return password_status(user) == "user_set"
 
 
-async def delete_account(db: AsyncSession, user: User, password: str | None) -> None:
-    """Erase the signed-in person's account. The caller commits."""
+def _keys_in(raw: str | None) -> set[str]:
+    """Every file on this studio's own storage named anywhere in a stored JSON value."""
+    try:
+        pending = [json.loads(raw)] if raw else []
+    except ValueError:
+        return set()
+    keys = set()
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+        elif key := client_reference_key(item):
+            keys.add(key)
+    return keys
+
+
+async def _own_files(db: AsyncSession, user: User) -> list[str]:
+    """
+    The photos to delete with the account: the profile picture, files sent in chat, and pictures on ideas nobody
+    booked. Only files the person uploaded count, because stored data can name someone else's. Signatures stay:
+    signed forms use them.
+    """
+    keys = {client_reference_key(user.avatar_url) or ""}
+    if user.role == "collector":
+        for raw in await db.scalars(select(Message.metadata_json).where(Message.sender_id == user.id)):
+            keys |= _keys_in(raw)
+        kept: set[str] = set()
+        rows = await db.execute(
+            select(Booking.reference_urls, Booking.deposit_paid, Booking.status).where(Booking.client_id == user.id)
+        )
+        for raw, deposit_paid, booking_status in rows:
+            if deposit_paid or booking_status not in UNBOOKED_STATUSES:
+                kept |= _keys_in(raw)
+            else:
+                keys |= _keys_in(raw)
+        keys -= kept
+
+    def uploaded_by_them(key: str) -> bool:
+        parts = key.split("/")
+        if key.startswith(COURIER_PRIVATE_ROOT):
+            return parts[-2] == str(user.id)
+        return key.startswith((f"avatars/{user.id}/", f"references/{user.id}/", "bookings/uploads/"))
+
+    return sorted(key for key in keys if uploaded_by_them(key))
+
+
+async def delete_account(db: AsyncSession, user: User, password: str | None) -> list[str]:
+    """Erase the signed-in person's account. The caller commits, then deletes the files whose keys come back."""
     refuse_if_demo_account(user)
     blocker = await deletion_blocker(db, user)
     if blocker:
@@ -108,6 +158,7 @@ async def delete_account(db: AsyncSession, user: User, password: str | None) -> 
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="That password is not right.")
 
     was_client = user.role == "collector"
+    files = await _own_files(db, user)
     display_name = user.name
     email = user.email
 
@@ -181,3 +232,4 @@ async def delete_account(db: AsyncSession, user: User, password: str | None) -> 
                 notification_type="system",
             )
         )
+    return files

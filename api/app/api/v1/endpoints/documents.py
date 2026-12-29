@@ -2365,7 +2365,10 @@ async def _upload_magic_link_files(
             from app.core.database import async_session
 
             async with async_session() as db:
-                result = await db.execute(select(DocumentInstance).where(DocumentInstance.id == instance_id))
+                # Locked read: waits for the submitting request to commit, so its answers are never overwritten.
+                result = await db.execute(
+                    select(DocumentInstance).where(DocumentInstance.id == instance_id).with_for_update()
+                )
                 inst = result.scalar_one_or_none()
                 if inst and inst.data_json:
                     data = json.loads(inst.data_json)

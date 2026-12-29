@@ -606,6 +606,116 @@ class GuestQuoteReply(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
 
 
+class CollectorDepositOffer(BaseModel):
+    state: str
+    quote_id: UUID | None = None
+    slot: TimeSlot | None = None
+    deposit_cents: int | None = None
+    reference_code: str | None = None
+
+
+class CollectorDepositCheckout(BaseModel):
+    quote_id: UUID
+    expected_deposit_cents: int | None = Field(default=None, ge=0, strict=True)
+
+
+async def _collector_deposit_offer(
+    db: AsyncSession,
+    booking_id: UUID,
+    conversation_id: UUID,
+    collector_id: UUID,
+    *,
+    lock_booking: bool = False,
+) -> tuple[CollectorDepositOffer, Quote | None]:
+    # Generic Courier metadata is never authorization. Scope eligibility to
+    # both the owned booking and current participation in its exact thread.
+    membership = (
+        select(ConversationParticipant.id)
+        .where(
+            ConversationParticipant.conversation_id == conversation_id,
+            ConversationParticipant.user_id == collector_id,
+        )
+        .exists()
+    )
+    statement = select(Booking).where(
+        Booking.id == booking_id,
+        Booking.client_id == collector_id,
+        Booking.conversation_id == conversation_id,
+        membership,
+    )
+    if lock_booking:
+        statement = statement.with_for_update().execution_options(populate_existing=True)
+    booking = await db.scalar(statement)
+    if booking is None:
+        raise HTTPException(status_code=404, detail="Deposit offer not found")
+
+    fields = {"reference_code": booking.reference_code}
+    if booking.deposit_paid:
+        return CollectorDepositOffer(state="paid", **fields), None
+    if booking.status == BookingStatus.EXPIRED:
+        return CollectorDepositOffer(state="expired", **fields), None
+    if booking.status != BookingStatus.QUOTED:
+        return CollectorDepositOffer(state="unavailable", **fields), None
+
+    quote = (
+        await db.execute(
+            select(Quote)
+            .where(Quote.booking_id == booking_id)
+            .order_by(Quote.created_at.desc(), Quote.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if quote is None:
+        return CollectorDepositOffer(state="unavailable", **fields), None
+
+    slots = json.loads(quote.available_slots_json or "[]")
+    if len(slots) != 1 or slots[0].get("staff_approved") is not True:
+        return CollectorDepositOffer(state="unavailable", **fields), None
+    if quote.status == QuoteStatus.EXPIRED or (quote.expires_at and datetime.now(UTC) > quote.expires_at):
+        return CollectorDepositOffer(state="expired", **fields), None
+    if quote.status not in (QuoteStatus.SENT, "viewed"):
+        return CollectorDepositOffer(state="unavailable", **fields), None
+
+    return CollectorDepositOffer(
+        state="payable" if quote.deposit_amount > 0 else "confirmable",
+        quote_id=quote.id,
+        slot=TimeSlot(**slots[0]),
+        deposit_cents=customer_price_cents(int(round(float(quote.deposit_amount) * 100))),
+        **fields,
+    ), quote
+
+
+@router.get("/collector/{conversation_id}/{booking_id}/deposit", response_model=CollectorDepositOffer)
+async def get_collector_deposit_offer(
+    conversation_id: UUID,
+    booking_id: UUID,
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: User = Depends(get_current_user),
+):
+    offer, _ = await _collector_deposit_offer(db, booking_id, conversation_id, current_user.id)
+    return offer
+
+
+@router.post("/collector/{conversation_id}/{booking_id}/deposit")
+async def start_collector_deposit_checkout(
+    conversation_id: UUID,
+    booking_id: UUID,
+    body: CollectorDepositCheckout,
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: User = Depends(get_current_user),
+):
+    offer, quote = await _collector_deposit_offer(db, booking_id, conversation_id, current_user.id, lock_booking=True)
+    if (
+        quote is None
+        or offer.quote_id != body.quote_id
+        or (offer.state == "confirmable" and body.expected_deposit_cents != 0)
+        or (body.expected_deposit_cents is not None and offer.deposit_cents != body.expected_deposit_cents)
+    ):
+        raise HTTPException(status_code=409, detail="This deposit offer changed. Refresh the thread to check it again.")
+    # Keep Checkout, slot validation and webhook confirmation in one flow.
+    return await accept_quote(quote.token, QuoteAccept(selected_slot_index=0), db)
+
+
 async def _ensure_guest_user(db: AsyncSession, email: str, name: str | None) -> User:
     """
     Look up (or create) a pending-account collector row for a guest

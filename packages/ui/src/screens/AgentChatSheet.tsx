@@ -38,8 +38,12 @@ export interface AgentChatSheetProps {
   floatingAction?: React.ReactNode;
   working?: boolean;
   scrim?: boolean;
-  /** Full chat rises from 12%. Docked chat occupies an explicitly measured page region. */
-  placement?: 'full' | 'docked';
+  /**
+   * Full chat rises from 12%. Page fills the whole shell edge to edge, top
+   * included, for workflow surfaces that read as pages rather than a chat over
+   * a page. Docked chat occupies an explicitly measured page region.
+   */
+  placement?: 'full' | 'page' | 'docked';
   dockedTop?: number | string;
   dockedBottom?: number | string;
   ariaLabel?: string;
@@ -69,10 +73,14 @@ export function AgentChatSheet({
   if (!open) return null;
 
   const docked = placement === 'docked';
+  const page = placement === 'page';
+  // A page-placement sheet covers the whole shell, so a blurred scrim behind
+  // it is never seen and only costs a full-screen backdrop filter per frame.
+  const showScrim = scrim && !page;
 
   return (
     <>
-      {scrim ? (
+      {showScrim ? (
         <div
           className="ryozan-agent-chat-scrim"
           onClick={onClose}
@@ -96,27 +104,30 @@ export function AgentChatSheet({
       <div
         role={docked ? 'region' : 'dialog'}
         aria-label={ariaLabel ?? `${agentName} chat`}
-        aria-modal={!docked && scrim ? true : undefined}
-        className="ryozan-agent-chat-sheet"
+        aria-modal={!docked && (scrim || page) ? true : undefined}
+        className={`ryozan-agent-chat-sheet${page ? ' ryozan-agent-chat-sheet--page' : ''}`}
+        data-placement={placement}
         style={{
-          '--ryozan-agent-accent': accent,
-          '--ryozan-agent-rgb': accentRgb,
+          ...({ '--ryozan-agent-accent': accent, '--ryozan-agent-rgb': accentRgb } as React.CSSProperties),
           position: 'absolute',
           ...(docked
             ? { top: dockedTop, right: 0, bottom: dockedBottom, left: 0 }
-            : { inset: '12% 0 0' }),
+            : page
+              ? { inset: 0 }
+              : { inset: '12% 0 0' }),
           zIndex: 70,
           display: 'flex',
           flexDirection: 'column',
-          borderTop: `2px solid rgba(${accentRgb},.45)`,
-          borderRadius: '22px 22px 0 0',
+          borderTop: page ? 0 : `2px solid rgba(${accentRgb},.45)`,
+          borderRadius: page ? 0 : '22px 22px 0 0',
           overflow: 'hidden',
           background: 'linear-gradient(180deg,#1e1f1e 0%,#1a1b1a 16%,#161716 34%,#121312 52%,#0f100f 70%,#0b0c0b 86%,#080908 100%)',
-          boxShadow: '0 -16px 40px rgba(0,0,0,.55)',
+          boxShadow: page ? 'none' : '0 -16px 40px rgba(0,0,0,.55)',
         } as React.CSSProperties}
       >
         <span
           aria-hidden="true"
+          hidden={page}
           style={{
             position: 'absolute',
             inset: '-2px 0 auto',
@@ -146,7 +157,9 @@ export function AgentChatSheet({
             display: 'flex',
             alignItems: 'center',
             gap: 11,
-            padding: '13px 16px',
+            // A page sheet starts under the status bar, so its header carries
+            // the top safe area instead of the shell leaving a dead band.
+            padding: page ? 'calc(13px + env(safe-area-inset-top, 0px)) 16px 13px' : '13px 16px',
             borderBottom: `1px solid ${color.borderSubtle}`,
             background: `radial-gradient(140% 130% at 12% 0%, rgba(${accentRgb},.20), rgba(0,0,0,0) 62%), linear-gradient(180deg,#161815,#0d0f0d)`,
           }}
@@ -177,8 +190,11 @@ export function AgentChatSheet({
             aria-label="Close chat"
             style={{
               flexShrink: 0,
-              width: 34,
-              height: 34,
+              // 44px is the minimum reliable touch target; the glyph stays the
+              // same size, only the hit area grows.
+              width: 44,
+              height: 44,
+              marginRight: -5,
               border: 0,
               borderRadius: 9,
               background: 'transparent',
@@ -189,6 +205,8 @@ export function AgentChatSheet({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              touchAction: 'manipulation',
+              WebkitTapHighlightColor: 'transparent',
             }}
           >
             ✕

@@ -1,3 +1,4 @@
+import { REWARDS_VISIBLE } from '../../lib/hidden-areas'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ActionCard, type AgentActionCard } from '@ryozan/ui'
 import { agentCardHands, getBanditMember, RYOZAN_BANDIT_ORCHESTRA } from '../../lib/agent-card-hands'
@@ -211,7 +212,7 @@ function FounderBoard({ user, evolution = false, workflow, benchView, data, rece
               </> : castCard.id==='report-up' ? <><p>{unread ? `${unread.length} unread messages` : 'Inbox unavailable'} · {pending ? `${pending.length} pending bookings` : 'Bookings unavailable'}</p>{evidence}<button onClick={()=>onOpen('runs')}>Review recorded evidence</button></> : <>
                 <p>Start with the current records, then use the connected workspace to take action.</p>
                 <button onClick={()=>onOpen('brief')}>Review current work</button>
-                <button onClick={()=>onNavigate(selected==='herald'?'club':selected==='xar'?'studio':'courier')}>Open {selected==='herald'?'Club':selected==='xar'?'Commerce':'Inbox'}</button>
+                <button onClick={()=>onNavigate(selected==='herald'&&REWARDS_VISIBLE?'club':selected==='xar'?'studio':'courier')}>Open {selected==='herald'?'Club':selected==='xar'?'Commerce':'Inbox'}</button>
               </>}
             </div>
           </ActionCard>

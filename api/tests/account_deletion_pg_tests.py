@@ -7,8 +7,10 @@ and password die; the email is free again; the last owner is stopped; a wrong
 password deletes nothing.
 """
 
+import json
 import unittest
 from datetime import UTC, datetime
+from unittest import mock
 from uuid import uuid4
 
 import httpx
@@ -152,6 +154,61 @@ class AccountDeletionTests(unittest.IsolatedAsyncioTestCase):
             await db.commit()
 
         self.assertEqual((await self.http.get("/api/v1/auth/me", headers=headers)).status_code, 401)
+
+    async def test_their_own_photos_go_and_nobody_elses(self):
+        me, studio = self.client.id, self.owner.id
+        thread = uuid4()
+        chat = f"courier/threads/{thread}/{me}/{'a' * 32}.jpg"
+        other_chat = f"courier/threads/{thread}/{studio}/{'b' * 32}.jpg"
+        base = "https://assets.example.com/"
+        both, idea_only = "bookings/uploads/both.jpg", "bookings/uploads/idea.jpg"
+        flash = f"flash/{studio}/2026-12/dragon.jpg"
+        async with self.sessions() as db:
+            client = await db.get(User, me)
+            client.avatar_url = f"{base}avatars/{me}/face.jpg"
+            conversation = Conversation(id=thread, created_by=me)
+            db.add_all(
+                [
+                    conversation,
+                    Booking(
+                        client_id=me,
+                        artist_id=studio,
+                        status=BookingStatus.PENDING,
+                        description="Dragon",
+                        reference_urls=json.dumps([base + both, base + idea_only, base + flash]),
+                    ),
+                    Booking(
+                        client_id=me,
+                        artist_id=studio,
+                        status=BookingStatus.CONFIRMED,
+                        description="Rose",
+                        reference_urls=json.dumps([base + both]),
+                    ),
+                ]
+            )
+            await db.flush()
+            db.add(
+                Message(
+                    conversation_id=thread,
+                    sender_id=me,
+                    content="",
+                    metadata_json=json.dumps({"attachments": [{"key": chat}, {"key": other_chat}]}),
+                )
+            )
+            await db.commit()
+        deleted = mock.AsyncMock(return_value=True)
+        with (
+            mock.patch("app.api.v1.endpoints.users.delete_object", deleted),
+            mock.patch("app.services.storage._r2_key_from_reference", lambda ref: ref.partition(base)[2] or None),
+        ):
+            response = await self.http.post(
+                URL, headers=self._auth(self.client), json={"confirm": True, "password": PASSWORD}
+            )
+        self.assertEqual(response.status_code, 204, response.text)
+        self.assertEqual(
+            sorted(call.args[0] for call in deleted.await_args_list),
+            sorted([f"avatars/{me}/face.jpg", idea_only, chat]),
+        )
 
     async def test_a_wrong_password_deletes_nothing(self):
         for password in (None, "wrong"):

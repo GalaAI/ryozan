@@ -18,6 +18,7 @@ import { useNavigate, Navigate, Link, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '../stores/auth'
 import { getRememberedUser } from '../stores/auth'
 import { useToast } from '../components/Toast'
+import { useStudioSettings } from '../hooks/useStudioSettings'
 import LoginGate from '../components/LoginGate'
 import SwitchStudio from '../native/SwitchStudio'
 import { isNativeApp } from '../lib/app-origin'
@@ -95,6 +96,7 @@ export default function PortalPage() {
 
 
   const { loginWithToken } = useAuthStore()
+  const { settings } = useStudioSettings()
 
   // Google sign-in is driven as a plain OAuth redirect, not through the Google
   // Identity Services library.
@@ -282,7 +284,8 @@ export default function PortalPage() {
       // message below must not imply the address was found. Confirming an
       // account exists here would turn this form into an enumeration oracle.
       const res = await apiAuth.forgotPassword(recoveryEmail.trim())
-      toast.info(res.message)
+      if (!settings.email_off) toast.info(res.message)
+      else toast.error('This studio can’t send email yet. Ask the studio owner to reset your password.')
       setShowRecovery(false)
     } catch (err) {
       toast.error(
@@ -342,13 +345,13 @@ export default function PortalPage() {
           </Link>
 
           {/* Branding */}
-          <h1 className="club-title">Collector's Club</h1>
+          <h1 className="club-title">{mode === 'register' ? 'Create your account' : 'Sign in'}</h1>
 
               {/* New/unknown user: subtitle */}
               <p className="club-subtitle">
                 {mode === 'register'
-                  ? 'Create your account to unlock Side Quests, fast check-ins, and exclusive rewards!'
-                  : 'Join Collector\'s Club for Side Quests, fast check-ins, and epic giveaways!'}
+                  ? 'Create your account to see your bookings, messages and waivers in one place.'
+                  : 'Sign in, or create an account to see your bookings, messages and waivers.'}
               </p>
               <div className="auth-avatar-default" aria-hidden="true">
                 <div className="auth-default-icon">
@@ -483,8 +486,8 @@ export default function PortalPage() {
 
               {fromWaiver && (
                 <p style={{ fontSize: '0.75rem', color: 'var(--muted)', margin: '0.25rem 0 0', lineHeight: 1.5 }}>
-                  Your waiver has been submitted. Create an account to track your bookings,
-                  earn RYO, and access the Collector's Club.
+                  Your waiver has been submitted. Create an account to track your bookings
+                  and message the shop.
                 </p>
               )}
 
@@ -493,7 +496,7 @@ export default function PortalPage() {
                 className="btn btn-primary login-submit-btn"
                 disabled={regLoading}
               >
-                {regLoading ? 'Creating Account...' : 'Join Collector\'s Club'}
+                {regLoading ? 'Creating Account...' : 'Create account'}
               </button>
 
               {signInOptions.google && (

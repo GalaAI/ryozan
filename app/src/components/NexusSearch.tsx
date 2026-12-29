@@ -5,6 +5,7 @@
  * Phase 2: Wire to /api/search for cross-entity results (bookings, clients, docs, messages)
  */
 
+import { REWARDS_VISIBLE } from '../lib/hidden-areas'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { ROUTES } from '../lib/routes'
 import { useNavigate } from 'react-router-dom'
@@ -32,12 +33,14 @@ function getNavResults(navigate: ReturnType<typeof useNavigate>): SearchResult[]
     { id: 'nav-bookings', label: 'Bookings', desc: 'View all bookings', icon: SEARCH_ICON, category: 'Navigate', action: () => navigate(ROUTES.BOOKINGS) },
     { id: 'nav-clients', label: 'Clients', desc: 'Client roster', icon: SEARCH_ICON, category: 'Navigate', action: () => navigate(ROUTES.CLIENTS) },
     { id: 'nav-schedule', label: 'Schedule', desc: 'View your schedule', icon: SEARCH_ICON, category: 'Navigate', action: () => navigate(ROUTES.SCHEDULE) },
-    { id: 'nav-codex', label: 'Codex', desc: 'Waivers, compliance, documents', icon: SEARCH_ICON, category: 'Navigate', action: () => navigate(ROUTES.ASSETS) },
+    { id: 'nav-codex', label: 'Waivers', desc: 'Waivers and documents', icon: SEARCH_ICON, category: 'Navigate', action: () => navigate(ROUTES.ASSETS) },
     { id: 'nav-messages', label: 'Messages', desc: 'Direct messages', icon: SEARCH_ICON, category: 'Navigate', action: () => navigate(ROUTES.COURIER) },
     { id: 'nav-profile', label: 'Artist Profile', desc: 'Edit portfolio & bio', icon: SEARCH_ICON, category: 'Navigate', action: () => navigate(ROUTES.ARTIST_PROFILE) },
-    { id: 'nav-wallet', label: 'Wallet', desc: 'RYO reward balance', icon: SEARCH_ICON, category: 'Navigate', action: () => navigate(ROUTES.WALLET) },
     { id: 'nav-settings', label: 'Settings', desc: 'Account settings', icon: SEARCH_ICON, category: 'Navigate', action: () => navigate(ROUTES.SETTINGS) },
-    { id: 'nav-quests', label: 'Quests', desc: 'Active quests & rewards', icon: SEARCH_ICON, category: 'Navigate', action: () => navigate(ROUTES.QUESTS) },
+    ...(REWARDS_VISIBLE ? [
+      { id: 'nav-wallet', label: 'Wallet', desc: 'RYO reward balance', icon: SEARCH_ICON, category: 'Navigate', action: () => navigate(ROUTES.WALLET) },
+      { id: 'nav-quests', label: 'Quests', desc: 'Active quests & rewards', icon: SEARCH_ICON, category: 'Navigate', action: () => navigate(ROUTES.QUESTS) },
+    ] : []),
   ]
 }
 

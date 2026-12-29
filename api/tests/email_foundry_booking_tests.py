@@ -11,10 +11,9 @@ import unittest
 os.environ["ENABLE_API_DOCS"] = "false"
 os.environ["ENABLE_CONFIG_HEALTH"] = "false"
 
-from app.services.email_foundry import STARSEED_TILE_URL, TIGER_MARK_URL  # noqa: E402
+from app.services.email_foundry import STARSEED_TILE_URL  # noqa: E402
 from app.services.email_foundry_booking import render_artist_booking_alert  # noqa: E402
 
-TIGER = TIGER_MARK_URL
 PILL = "background-color:#d38a68;border-radius:99px"
 
 
@@ -51,7 +50,7 @@ class ArtistBookingAlertTests(unittest.TestCase):
         self.assertEqual(email.slug, "artist_booking_alert")
         self.assertEqual(email.subject, "New Booking Request from Michael Thompson")
         self.assertIn(STARSEED_TILE_URL, html)
-        self.assertIn(TIGER, html)
+        self.assertNotIn("tiger-mark", html)
         self.assertIn("Booking Request // New", html)
         self.assertIn("New request", html)
         # catalog card stub: oxblood well, Booky title, barcode and seal

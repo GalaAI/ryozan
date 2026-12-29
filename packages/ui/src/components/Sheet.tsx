@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { color, font, radius, shadow } from '../tokens';
 
-export interface SheetProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface SheetProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {
   open: boolean;
   onClose: () => void;
   /** Accessible name — required, the sheet is a dialog. */

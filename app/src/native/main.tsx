@@ -15,6 +15,17 @@ import { installAiConsentGuard } from './ai-consent'
 import { OPEN_URL_EVENT, shell, type SavedStudio, type ShellState } from './bridge'
 import { parseOpenedLink, parseStudioAddress, type OpenedLink } from './studio-address'
 
+// iOS may not treat the app's own pages as a secure site, and then this one is missing.
+if (typeof crypto.randomUUID !== 'function') {
+  crypto.randomUUID = () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    bytes[6] = (bytes[6] & 0x0f) | 0x40
+    bytes[8] = (bytes[8] & 0x3f) | 0x80
+    const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+  }
+}
+
 const LOOKUP_TIMEOUT_MS = 12000
 const lockedStudio = parseStudioAddress(import.meta.env.VITE_NATIVE_STUDIO_URL ?? '')
 
@@ -44,7 +55,11 @@ async function openApp(studio: SavedStudio, path: string | null): Promise<void> 
   window.__RYOZAN_SERVER_ORIGIN__ = studio.origin
   installAiConsentGuard()
   const signedIn = localStorage.getItem('ryozan_token')
-  window.history.replaceState(null, '', path && path !== '/' ? path : signedIn ? '/dashboard' : '/portal')
+  // A page that reloads or opens another by its address stays there; only a fresh start picks a place.
+  const here = window.location.pathname === '/' || window.location.pathname === '/index.html'
+    ? null
+    : window.location.pathname + window.location.search + window.location.hash
+  window.history.replaceState(null, '', (path && path !== '/' ? path : here) ?? (signedIn ? '/dashboard' : '/portal'))
 
   const overlay = document.createElement('div')
   document.body.append(overlay)

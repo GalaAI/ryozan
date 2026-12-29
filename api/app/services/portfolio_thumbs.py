@@ -33,7 +33,7 @@ from urllib.parse import urlsplit
 
 from PIL import Image, ImageChops, ImageOps, UnidentifiedImageError
 
-from app.services.storage import upload_file
+from app.services.storage import stored_response, upload_file
 
 logger = logging.getLogger("ryozan.portfolio_thumbs")
 
@@ -219,7 +219,7 @@ async def backfill_missing_portfolio_derivatives(
 
         async def default_fetch(url: str) -> bytes | None:
             try:
-                response = await client.get(url)
+                response = await stored_response(url) or await client.get(url)
             except httpx.HTTPError as exc:
                 log(f"    download failed: {exc}")
                 return None

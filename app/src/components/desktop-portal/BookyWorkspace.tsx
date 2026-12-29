@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Booking } from '../../lib/api'
-import { formatCustomerPrice } from '../../lib/format'
+import { formatBookingReceived, formatCustomerPrice } from '../../lib/format'
 import { compileTemplate, type Values } from './template'
 import source from './booky-workspace.html?raw'
 import Lightbox from '../Lightbox'
@@ -42,7 +42,7 @@ function ReferenceImage({ url }: { url: string }) {
     <button type="button" aria-label="Preview booking reference" onClick={()=>viewer.openAt(0)} style={{background:'transparent',color:'inherit',border:0,cursor:'zoom-in',flex:'1 1 0',minWidth:150,borderRadius:10,display:'flex',alignItems:'center',justifyContent:'center',padding:4,boxSizing:'border-box'}}>
       {failed ? null : <img src={safe} alt="Booking reference" referrerPolicy="no-referrer" onError={()=>setFailed(true)} style={{maxWidth:'100%',maxHeight:200,objectFit:'contain'}}/>}
     </button>
-    {viewer.open && <Lightbox images={[{src:safe,alt:'Booking reference',referrerPolicy:'no-referrer'}]} currentIndex={0} onClose={viewer.close} onNext={viewer.next} onPrev={viewer.prev}/>}
+    {viewer.open && <Lightbox images={[{src:safe,alt:'Booking reference',referrerPolicy:'no-referrer'}]} currentIndex={0} downloadable onClose={viewer.close} onNext={viewer.next} onPrev={viewer.prev}/>}
   </>
 }
 
@@ -79,7 +79,7 @@ export default function BookyWorkspace({ bookings, total, collector, selectedId,
     booksTabs:[{id:'bookings',label:'Bookings',onStr:'true',op:1,tglow:'none',pick:()=>setTicketId(null)}],
     isCollector:false,isStaff:false,annoOpen:false,hudShowInq:!showTicket,hudShowTicket:showTicket,hudIsAppt:true,hudIsInq:hasThread,
     hudOpenTicket:()=>setTicketId(selected.id),hudBackCard:()=>setTicketId(null),
-    inqKind:enumLabel(selected.booking_kind),inqRef:selected.reference_code ?? selected.id,inqStatusTag:enumLabel(selected.status),
+    inqKind:enumLabel(selected.booking_kind),inqRef:selected.reference_code ?? selected.id,inqStatusTag:`${enumLabel(selected.status)} · ${formatBookingReceived(selected.created_at)}`,
     inqTitleMain:name,inqTitleSub:'',inqTime:start ? start.slice(0,5) : selected.preferred_time ? `${selected.preferred_time} (preferred)` : 'Not scheduled',
     inqDay:validDate?String(validDate.getDate()):'TBD',inqMon:validDate?`${validDate.toLocaleDateString('en-US',{month:'short'})}${scheduled?'':' · preferred'}`:'No date',
     inqDesc:display(selected.description),inqType:enumLabel(selected.booking_kind),inqPlacement:display(selected.placement),inqSize:display(selected.size_estimate),inqBudget:display(selected.budget),
@@ -90,7 +90,7 @@ export default function BookyWorkspace({ bookings, total, collector, selectedId,
     referenceMinHeight:selected.reference_urls?.length ? '200px' : '0px',
     inqActions:hasThread?[{label:'Open Courier thread',act:()=>onOpenThread(selected.conversation_id!),line:'1px solid var(--ag-panel-line)',bg:'transparent',fg:'var(--ink)',glow:'none'}]:[],
     hudInqAny:true,loadedLabel:`${bookings.length} loaded of ${total}`,additionalLabel:'',hudAppt:[],
-    hudInq:bookings.map(booking=>({id:booking.id,selected:String(booking.id===selected.id),client:booking.resolved_name ?? booking.client_name ?? booking.guest_name ?? 'Name not provided',piece:booking.reference_code ?? booking.id,when:booking.scheduled_date?.slice(0,10) ?? 'Not scheduled',status:display(booking.status),bar:'var(--ag-accent)',stFg:'var(--ink-mute)',rowBg:booking.id===selected.id?'var(--surface)':'transparent',pick:()=>{setTicketId(null);onSelect(booking.id)}})),
+    hudInq:bookings.map(booking=>({id:booking.id,selected:String(booking.id===selected.id),client:booking.resolved_name ?? booking.client_name ?? booking.guest_name ?? 'Name not provided',piece:`${booking.reference_code ?? booking.id} · ${formatBookingReceived(booking.created_at)}`,when:booking.scheduled_date?.slice(0,10) ?? 'Not scheduled',status:display(booking.status),bar:'var(--ag-accent)',stFg:'var(--ink-mute)',rowBg:booking.id===selected.id?'var(--surface)':'transparent',pick:()=>{setTicketId(null);onSelect(booking.id)}})),
     sessionReference:selected.reference_urls?.[0]?<ReferenceImage key={selected.reference_urls[0]} url={selected.reference_urls[0]}/>:<span style={{fontSize:12.5,color:'var(--ink-ghost)'}}>No reference attached.</span>,tkPass:name,tkStyle:display(selected.style_preference),tkStart:start?.slice(0,5) ?? 'Not scheduled',tkEnd:end,
     tkArtist:display(selected.artist_name),tkChair:'?',tkShort:display(selected.style_preference),tkAmt:amount(selected.estimated_total),tkAmtSize:selected.estimated_total == null ? '24px':'56px',
     tkDep:`${amount(selected.deposit_amount)} · ${selected.deposit_paid?'paid':'not paid'}`,tkProgress:'0 145',

@@ -36,6 +36,7 @@ export const ROUTES = {
   SCROLL: '/dashboard?portal=hub&workflow=artist-scroll',
   ARTIST_PROFILE: '/dashboard/artist-profile',
   ADMIN_USERS: '/dashboard/admin/users',
+  WEBSITE: '/dashboard/website',
   MODS: '/dashboard/mods',
   WALLET: '/dashboard/wallet',
   APP_SETTINGS: '/dashboard/app-settings',

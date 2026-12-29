@@ -54,7 +54,7 @@ class FoundryEmailTests(StudioNameTestCase):
             decline_url="https://studio.example/decline",
         )
         self.assert_names_studio(rendered.html_body, STUDIO_HTML_UPPER)
-        self.assertIn(f'alt="{STUDIO_HTML}"', rendered.html_body)
+        self.assertIn(STUDIO_HTML.upper().replace("&AMP;", "&amp;"), rendered.html_body)
         self.assertNotIn(STUDIO, rendered.html_body)
 
     def test_checkin_code_header(self):
