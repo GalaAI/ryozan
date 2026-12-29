@@ -155,7 +155,7 @@ export default function PushOptIn() {
             <>
               <span style={styles.title}>Enable Notifications</span>
               <span style={styles.subtitle}>
-                Get alerts when bookings come in, clients message you, or new quests drop.
+                Get alerts about your bookings and new messages.
               </span>
             </>
           )}

@@ -11,7 +11,8 @@ final class AppUITests: XCTestCase {
         app.launch()
     }
 
-    func testClientFindsStudioSignsInAndDeletesTheirAccount() {
+    // Named to run after the owner's test: the owner should see this client before they are gone.
+    func testTheClientFindsStudioSignsInAndDeletesTheirAccount() {
         chooseStudio()
         signIn("collector@example.com")
         picture("5-home-client")
@@ -47,7 +48,8 @@ final class AppUITests: XCTestCase {
             if !item.waitForExistence(timeout: 5) { stop("No \(place) in Menu") }
             if index == 0 { picture("10b-menu-owner") }
             item.tap()
-            sleep(4)
+            if place == "Inbox", !words("Sam Field").waitForExistence(timeout: 25) { stop("The conversation never loaded") }
+            sleep(6)
             picture("\(11 + index)-\(place.lowercased())-owner")
         }
         web.swipeUp()
@@ -57,6 +59,10 @@ final class AppUITests: XCTestCase {
         if !words("Your website").waitForExistence(timeout: 20) { stop("The website builder did not open") }
         sleep(3)
         picture("14-website-owner")
+        button("Back").tap()
+        openAccountMenu()
+        menuRow("Sign out").tap()
+        if !button("Change studio").waitForExistence(timeout: 20) { stop("Sign out did nothing") }
     }
 
     // MARK: Steps
@@ -88,14 +94,23 @@ final class AppUITests: XCTestCase {
         sleep(10)
     }
 
-    private func openAppAndPrivacy() {
+    private func openAccountMenu() {
         // A button that opens a menu is a pop-up button to the phone.
         let account = web.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "Profile and settings")).firstMatch
         if !account.waitForExistence(timeout: 20) { stop("No account button") }
         account.tap()
-        // The row sits in a menu, so it is a menu item to the phone.
-        let row = web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "App and privacy")).firstMatch
-        if !row.waitForExistence(timeout: 10) { stop("No App and privacy row") }
+        sleep(1)
+    }
+
+    private func menuRow(_ label: String) -> XCUIElement {
+        let row = web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", label)).firstMatch
+        if !row.waitForExistence(timeout: 10) { stop("No \(label) row") }
+        return row
+    }
+
+    private func openAppAndPrivacy() {
+        openAccountMenu()
+        let row = menuRow("App and privacy")
         picture("5b-account-menu")
         row.tap()
         if !words("This phone").waitForExistence(timeout: 15) { stop("App and privacy did not open") }

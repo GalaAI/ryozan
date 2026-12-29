@@ -191,6 +191,8 @@ async def delete_account(db: AsyncSession, user: User, password: str | None) -> 
                 Booking.status.in_(UNBOOKED_STATUSES),
             )
             .values(
+                # Nobody is left to answer an open request, so it closes.
+                status=BookingStatus.CANCELLED,
                 description=DELETED_NAME,
                 guest_name=None,
                 guest_email=None,

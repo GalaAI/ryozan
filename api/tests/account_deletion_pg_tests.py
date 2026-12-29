@@ -142,6 +142,7 @@ class AccountDeletionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await db.get(Message, studio_id)).content, "See you Friday")
             idea = await db.get(Booking, idea_id)
             self.assertNotIn("Snake", idea.description)
+            self.assertEqual(idea.status, BookingStatus.CANCELLED)
             self.assertIsNone(idea.guest_phone)
             booked = await db.get(Booking, booked_id)
             self.assertEqual((booked.description, booked.guest_name), ("Rose on forearm", "Sam Client"))
