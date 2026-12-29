@@ -17,7 +17,9 @@ These need the owner's own Apple sign-in. Nobody else can do them.
 4. In this repository's settings, under Environments, make one called `testflight`
    and add four secrets to it: `APPSTORE_KEY_ID`, `APPSTORE_ISSUER_ID`,
    `APPSTORE_KEY_P8` (the whole text of the key file) and `APPLE_TEAM_ID`. Kept in
-   the environment, no other workflow can read them. Never paste them into a chat,
+   the environment, no other workflow can read them. The key ID and issuer ID show
+   on the Team Keys page, and the team ID under Membership details at
+   developer.apple.com. Never paste them into a chat,
    an issue or a file.
 5. Accept any agreement App Store Connect shows.
 6. Answer the privacy, age rating and EU trader questions. The answers below are
