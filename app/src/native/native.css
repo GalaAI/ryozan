@@ -59,6 +59,7 @@
 .native-list {
   margin: 0;
   padding-left: var(--space-5);
+  list-style: disc;
   line-height: var(--lh-body);
   color: var(--text-secondary);
 }
@@ -75,7 +76,13 @@
   position: fixed;
   inset: 0;
   overflow-y: auto;
+  /* Keep scrolled text from running under the clock. */
+  border-top: env(safe-area-inset-top) solid var(--bg);
   background: var(--bg);
+}
+
+.app-settings-screen .app-settings {
+  padding-top: var(--space-5);
 }
 
 .app-settings {
