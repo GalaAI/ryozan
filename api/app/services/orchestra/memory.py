@@ -5,8 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import and_, or_, select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import and_, func, insert, or_, select, update
 
 from app.models.ai_memory import AIMemory
 from app.services.orchestra.text import overlap, terms
@@ -143,20 +142,35 @@ async def remember(
     source: str,
     expires_in_days: int | None = None,
 ) -> None:
-    """Write one fact, replacing what was known under the same key."""
+    """Write one fact, replacing what was known under the same key.
+
+    Looks the fact up first instead of using ON CONFLICT: a table created before the
+    unique constraint was added to the model does not have it, and ON CONFLICT then fails.
+    The lock keeps two writers of the same fact from both inserting it.
+    """
     now = datetime.now(UTC)
-    expires_at = now + timedelta(days=expires_in_days) if expires_in_days else None
+    agent, category, key = agent[:20], category[:30], key[:100]
     fields = {
         "value": value,
         "confidence": min(1.0, max(0.0, float(confidence))),
         "source": source[:30],
-        "expires_at": expires_at,
+        "expires_at": now + timedelta(days=expires_in_days) if expires_in_days else None,
+        "updated_at": now,
     }
-    await db.execute(
-        pg_insert(AIMemory)
-        .values(user_id=user_id, agent=agent[:20], category=category[:30], key=key[:100], **fields)
-        .on_conflict_do_update(constraint="uq_memory_user_agent_cat_key", set_={**fields, "updated_at": now})
+    lock_name = "\x1f".join(("ai_memory", str(user_id), agent, category, key))
+    await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(lock_name, 0))))
+    updated = await db.execute(
+        update(AIMemory)
+        .where(
+            AIMemory.user_id == user_id,
+            AIMemory.agent == agent,
+            AIMemory.category == category,
+            AIMemory.key == key,
+        )
+        .values(**fields)
     )
+    if not updated.rowcount:
+        await db.execute(insert(AIMemory).values(user_id=user_id, agent=agent, category=category, key=key, **fields))
 
 
 async def keep_session_digest(db: AsyncSession, *, user_id: UUID, agent: str, digest: str) -> None:

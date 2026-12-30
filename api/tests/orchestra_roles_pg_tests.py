@@ -5,6 +5,7 @@ drives POST /gala/chat through sign-in, agent choice, prompt, memory, knowledge,
 policy and the database row it leaves. Only the model is played by a script.
 """
 
+import asyncio
 import json
 import unittest
 from datetime import UTC, date, datetime, timedelta
@@ -251,6 +252,36 @@ class OrchestraRolesEndToEnd(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Loves fine line botanical work", second["messages"][-1]["content"])
         await self._say("artist", "What style do I like?", "ensei")
         self.assertNotIn("botanical", self.model.seen_by("Ensei")[-1]["system"])
+
+    async def test_a_memory_saves_on_a_table_without_its_unique_constraint(self):
+        """An older install can hold the table without uq_memory_user_agent_cat_key."""
+        from app.models.ai_memory import AIMemory
+        from app.services.orchestra import memory
+
+        name = "uq_memory_user_agent_cat_key"
+        person = self.people["collector"].id
+
+        async def write(value):
+            async with self.sessions() as db:
+                await memory.remember(
+                    db,
+                    user_id=person,
+                    agent="ensei",
+                    category="preference",
+                    key="style",
+                    value=value,
+                    confidence=0.8,
+                    source="conversation",
+                )
+                await db.commit()
+
+        async with self.engine.begin() as connection:
+            await connection.execute(text(f"ALTER TABLE ryozan_ai_memories DROP CONSTRAINT {name}"))
+        await asyncio.gather(*(write(f"draft {number}") for number in range(5)))
+        await write("Fine line")
+        async with self.sessions() as db:
+            saved = (await db.scalars(select(AIMemory.value).where(AIMemory.user_id == person))).all()
+        self.assertEqual(saved, ["Fine line"])
 
     async def test_ensei_still_knows_what_a_client_told_rochishin(self):
         from app.models.ai_memory import AIMemory
