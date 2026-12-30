@@ -440,73 +440,47 @@ interface GalaPanelProps {
   } | null
 }
 
-type GalaAgentId = 'gala' | 'spyder' | 'smoku' | 'xar'
+type GalaAgentId = 'gala' | 'spyder' | 'bella' | 'xar'
 
 interface GalaAgentProfile {
   id: GalaAgentId
   name: string
   title: string
   scope: string
-  instruction: string
-  researchPlan: string[]
 }
 
+// What the panel shows. What each agent may do is decided by the API.
 const AGENT_PROFILES: Record<GalaAgentId, GalaAgentProfile> = {
   gala: {
     id: 'gala',
     name: 'Gala',
     title: 'Ryozan operations agent',
-    scope: 'General Ryozan dashboard operations across Huddle, Courier, Guild, Vault, Herald, and admin workflows.',
-    instruction: 'Operate as the Ryozan operations agent. Keep context across dashboard pages, route work to the correct app, and ask for missing data before recommending write actions.',
-    researchPlan: [
-      'Audit current workflow intent against Ryozan role, route, and available API contracts.',
-      'Check whether the task belongs in Huddle, Courier, Hustle, Vault, Herald, Guild, or admin settings.',
-      'Prefer safe drafts, checklists, and staff approval before mutation.',
-    ],
+    scope: 'The whole studio with you: live numbers, decisions, and work handed to the right specialist.',
   },
   spyder: {
     id: 'spyder',
     name: 'Sōkō',
     title: 'Ryozan staff operations agent',
-    scope: 'The signed-in artist or assistant account, its clients, schedule, follow-up, and shop workflow.',
-    instruction: 'Operate as Spyder for the authenticated staff account. Keep every lookup and action inside that account role and use current Ryozan records instead of assumed client or schedule state.',
-    researchPlan: [
-      'Identify the signed-in staff role and current page before choosing a workflow.',
-      'Use current bookings, schedule, waivers, and client records when the available tools support them.',
-      'State the exact blocker when a requested write or external action lacks its implemented gate.',
-    ],
+    scope: 'Back of house: your schedule, clients and follow-up, with a specialist on call for each job.',
   },
-  smoku: {
-    id: 'smoku',
-    name: 'Rochishin',
-    title: 'Ryozan collector guide',
-    scope: 'The signed-in collector account, its bookings, preparation, aftercare, waivers, and tattoo education.',
-    instruction: 'Operate as Smoku for the authenticated collector account. Use only that collector\'s authorized records, give a concrete next step, and never invent booking, artist, or aftercare state.',
-    researchPlan: [
-      'Ground the response in the signed-in collector account and current portal page.',
-      'Use current booking, schedule, waiver, and aftercare state when the available tools support it.',
-      'Route shop decisions or unavailable actions to the correct human or booking workflow without claiming they already happened.',
-    ],
+  bella: {
+    id: 'bella',
+    name: 'Ensei',
+    title: 'Front desk',
+    scope: 'Your appointments, preparation, aftercare and studio questions.',
   },
   xar: {
     id: 'xar',
     name: 'Shishin',
     title: 'Hustle commerce agent',
-    scope: 'Hustle only: tattoo flash inventory, creator storefronts, ecommerce, pricing, listings, conversion, marketing, SEO, AISO, advertising, and sales performance.',
-    instruction: 'Operate as Xar, the Hustle agent. Only answer Hustle tasks or closely related tattoo commerce work. Do not make up missing product, pricing, legal, payment, or artist data. Ask for exact missing fields before write actions.',
-    researchPlan: [
-      'Review current tattoo, ecommerce, creator commerce, SEO, AISO, advertising, and conversion best practices before strategy recommendations.',
-      'Benchmark pricing logic against size, placement, complexity, artist demand, deposit policy, and local market fit.',
-      'Audit each listing for claim accuracy, clear buying intent, booking handoff, payment readiness, image quality, and publish blockers.',
-      'Recommend experiments that can be measured through views, saves, claims, bookings, conversion rate, revenue, and repeat client behavior.',
-    ],
+    scope: 'Flash, merch, pricing, listings and the shop.',
   },
 }
 
 function agentForContext(pathname: string, role?: string): GalaAgentId {
   if (pathname === ROUTES.HUSTLE || pathname === '/dashboard/flash') return 'xar'
   if (role === 'artist' || role === 'assistant') return 'spyder'
-  if (role === 'collector') return 'smoku'
+  if (role === 'collector') return 'bella'
   return 'gala'
 }
 
@@ -560,10 +534,10 @@ const STAFF_ACTION_PROMPTS = [
 ]
 
 const COLLECTOR_ACTION_PROMPTS = [
-  { label: 'Prepare', desc: 'Next verified step', message: 'Smoku, give me the next verified preparation step for my appointment.' },
-  { label: 'Aftercare', desc: 'Grounded guidance', message: 'Smoku, give me aftercare guidance based on my current appointment status.' },
-  { label: 'Booking', desc: 'Request next step', message: 'Smoku, help me take the next booking step without inventing availability.' },
-  { label: 'Route', desc: 'Get shop help', message: 'Smoku, tell me the correct Ryozan contact or workflow for this request.' },
+  { label: 'Prepare', desc: 'Next verified step', message: 'Ensei, give me the next verified preparation step for my appointment.' },
+  { label: 'Aftercare', desc: 'Grounded guidance', message: 'Ensei, give me aftercare guidance based on my current appointment status.' },
+  { label: 'Booking', desc: 'Request next step', message: 'Ensei, help me take the next booking step without inventing availability.' },
+  { label: 'Route', desc: 'Get shop help', message: 'Ensei, tell me the correct Ryozan contact or workflow for this request.' },
 ]
 
 export default function GalaPanel({ className, onClose, onCollapse, composeRequest }: GalaPanelProps) {
@@ -683,11 +657,6 @@ export default function GalaPanel({ className, onClose, onCollapse, composeReque
             user_role: user?.role,
             current_path: window.location.pathname,
             agent_id: requestAgent.id,
-            agent_name: requestAgent.name,
-            agent_title: requestAgent.title,
-            agent_scope: requestAgent.scope,
-            agent_instruction: requestAgent.instruction,
-            agent_research_plan: requestAgent.researchPlan,
           },
         }),
       })
@@ -782,14 +751,14 @@ export default function GalaPanel({ className, onClose, onCollapse, composeReque
     ? HUSTLE_QUICK_PROMPTS
     : activeAgentId === 'spyder'
       ? STAFF_QUICK_PROMPTS
-      : activeAgentId === 'smoku'
+      : activeAgentId === 'bella'
         ? COLLECTOR_QUICK_PROMPTS
         : QUICK_PROMPTS
   const agentActionPrompts = activeAgentId === 'xar'
     ? HUSTLE_ACTION_PROMPTS
     : activeAgentId === 'spyder'
       ? STAFF_ACTION_PROMPTS
-      : activeAgentId === 'smoku'
+      : activeAgentId === 'bella'
         ? COLLECTOR_ACTION_PROMPTS
         : GALA_ACTION_PROMPTS
   const agentActions = (

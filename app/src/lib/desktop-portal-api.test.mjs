@@ -296,6 +296,16 @@ test('only authenticated admin/founder request all bookings', async () => {
   }
 })
 
+test('a finished chat is handed to its own agent to be remembered', async () => {
+  await assert.rejects(setup('collector').adapter.execute({ kind: 'agent.remember', agentId: 'spyder', turns: [] }), /unavailable/)
+  const { adapter, clients } = setup('founder')
+  const closed = []
+  clients.gala.closeSession = async data => { closed.push(data); return { agent_id: data.agent_id, compacted: true, memories_written: 1 } }
+  const turns = [{ role: 'user', content: 'Plan Friday' }]
+  await adapter.execute({ kind: 'agent.remember', agentId: 'gala', turns })
+  assert.deepEqual(closed, [{ agent_id: 'gala', turns, memory_consent: true }])
+})
+
 test('agent and client messages use distinct owners and preserve receipts', async () => {
   const { adapter, calls } = setup()
   const chat = await adapter.execute({ kind: 'agent.chat', agentId: 'spyder', message: 'hello' })

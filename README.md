@@ -232,6 +232,7 @@ What a visitor sees at `/`. The default is the Ryozan product landing; `PUBLIC_S
 | `STUDIO_TAGLINE` | `site.tagline` | One line under the studio name on the home page. |
 | `STUDIO_STORY` | `site.story_paragraphs` | The Our story text; paragraphs separated by a blank line or `\n\n`. The home page shows the first paragraph. |
 | `STUDIO_HOURS` | `site.hours` | Opening hours, one row per line (`\n` between rows), shown in the footer. |
+| `STUDIO_KNOWLEDGE` | not published | What the in-app agents may answer from: policies, FAQ and aftercare. A `## Title` line starts each topic (`\n` between lines). Clients can be told all of it. |
 | `STUDIO_HERO_IMAGE_URL` | `site.hero_image_url` | Home page hero photo: an `https://` URL or a site path such as `/media/front.jpg`. |
 | `STUDIO_GALLERY_IMAGE_URLS` | `site.gallery_image_urls` | Comma-separated studio photos for the home page gallery, same URL rules. |
 | `STUDIO_SOCIAL_LINKS` | `site.social_links` | Comma-separated `Label=https://url` pairs shown in the footer. |

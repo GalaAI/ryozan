@@ -22,6 +22,7 @@ from app.api.v1.endpoints import conversations, gala_chat
 from app.core.config import Settings
 from app.models.user import User
 from app.services import ai_routing
+from app.services.orchestra.runtime import MAX_ITERATIONS
 
 
 def _settings(auto_reply_enabled=False):
@@ -177,7 +178,7 @@ class GalaActionIntentContractTests(unittest.IsolatedAsyncioTestCase):
             "admin": "gala",
             "artist": "spyder",
             "assistant": "spyder",
-            "collector": "smoku",
+            "collector": "bella",
         }
 
         with (
@@ -352,7 +353,7 @@ class GalaChatGatewayFailureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.exception.status_code, 502)
         self.assertEqual(ctx.exception.detail["code"], "model_gateway_loop_exhausted")
         self.assertTrue(ctx.exception.detail["correlation_id"].startswith("gala-"))
-        self.assertEqual(gateway.await_count, 5)
+        self.assertEqual(gateway.await_count, MAX_ITERATIONS)
 
 
 class GalaUploadFailureTests(unittest.IsolatedAsyncioTestCase):
@@ -586,7 +587,7 @@ class AgentOrchestrationContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(gala_chat.resolve_agent_id(_user("founder")), "gala")
         self.assertEqual(gala_chat.resolve_agent_id(_user("artist")), "spyder")
         self.assertEqual(gala_chat.resolve_agent_id(_user("assistant")), "spyder")
-        self.assertEqual(gala_chat.resolve_agent_id(_user("collector")), "smoku")
+        self.assertEqual(gala_chat.resolve_agent_id(_user("collector")), "bella")
 
     def test_role_cannot_claim_a_more_privileged_agent(self):
         self.assertEqual(gala_chat.resolve_agent_id(_user("collector"), "booky"), "booky")

@@ -119,7 +119,7 @@ export default function DesktopPortalPage() {
   const lifetime = useRef(0)
   const user = data.user.data
   const loadReplyTemplates = useCallback(() => api.readResponseTemplates(user ?? undefined), [api, user])
-  const agentId: DesktopAgentId = tab === 'pit' && user?.role === 'founder' ? 'gala' : tab === 'books' ? 'booky' : tab === 'courier' ? 'mercury' : ['studio', 'hub', 'shop'].includes(tab) ? 'xar' : ['arkstation', 'guild'].includes(tab) ? 'herald' : user?.role === 'founder' ? 'gala' : user?.role === 'admin' ? 'spyder' : 'bella'
+  const agentId: DesktopAgentId = tab === 'pit' && user?.role === 'founder' ? 'gala' : tab === 'books' ? 'booky' : tab === 'courier' ? 'mercury' : ['studio', 'hub', 'shop'].includes(tab) ? 'xar' : ['arkstation', 'guild'].includes(tab) ? 'herald' : user?.role === 'founder' ? 'gala' : user?.role === 'collector' ? 'bella' : 'spyder'
   const chatAgent = tab==='pit' ? hubChatAgent : agentId
   const chatKey = tab==='courier' && conversationId ? `mercury:${conversationId}` : activeChats[chatAgent] ?? chatAgent
   const chatOwner = `${user?.id ?? ''}:${user?.role ?? ''}:${user?.proxy_for ?? ''}`
@@ -385,12 +385,20 @@ export default function DesktopPortalPage() {
   // Collectors keep only Connections; deposits, profile and sign-out stay on their existing surfaces.
   const visibleHubActions = user.role === 'collector' ? hubActions.filter(action => action.id === 'connections') : hubActions
   const openFounderWorkflow = (workflow: string) => setParams({ portal: 'pit', workflow })
+  // Starting a new chat closes the old one, so the agent keeps a short summary of it for next time.
+  const rememberChat = (owner: string) => {
+    if (user.role === 'collector') return
+    const turns = (chats[activeChats[owner] ?? owner] ?? []).filter(item => !item.preview)
+    if (!turns.some(item => item.from === 'me')) return
+    void execute({ kind: 'agent.remember', agentId: owner as DesktopAgentId, turns: turns.map(item => ({ role: item.from === 'me' ? 'user' as const : 'assistant' as const, content: item.text })) })
+      .catch(() => setStatus(`The last ${owner} chat could not be summarized. It stays in this list.`))
+  }
   const renderConversations = (owner: string) => {
     const allowed = ['gala','spyder','bella','booky','mercury','xar','herald','smoku','docbot','soko','shishin','ensei','saishin','taiso','rochishin','andozen','riki'].includes(owner)
     const choose = (id?: string) => {
       if (!allowed || working || (id && !agentThreads(chats,owner).some(thread=>thread.id===id))) return
       const key=id ?? `${owner}:chat:${crypto.randomUUID()}`
-      if (!id) setChats(value=>({...value,[key]:[]}))
+      if (!id) { rememberChat(owner); setChats(value=>({...value,[key]:[]})) }
       setActiveChats(value=>({...value,[owner]:key}))
       if (tab==='pit') setHubChatAgent(owner as typeof hubChatAgent)
       setStatus(`Private ${owner} conversation opened. Browser-tab history only.`)
