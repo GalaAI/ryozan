@@ -39,6 +39,9 @@ class EconSyncRequest(BaseModel):
     mercury_account_id: str | None = None
 
 
+ECON_MIN_ROLE = "admin"
+
+
 def _require_role(user: User, min_role: str):
     if ROLE_RANK.get(user.role, 0) < ROLE_RANK.get(min_role, 99):
         raise HTTPException(status_code=403, detail=f"Requires {min_role} role or higher")
@@ -866,7 +869,7 @@ async def get_econ_integrations_status(
     db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Return E-con rail readiness without exposing secrets."""
-    _require_role(current_user, "assistant")
+    _require_role(current_user, ECON_MIN_ROLE)
     settings = get_settings()
 
     plaid_missing = _missing_fields(
@@ -955,7 +958,7 @@ async def get_econ_integrations_diagnostics(
     current_user: User = Depends(get_current_user),
 ):
     """Check Plaid, Clover, and Mercury setup, with optional live read tests."""
-    _require_role(current_user, "assistant")
+    _require_role(current_user, ECON_MIN_ROLE)
     requested = providers or ["plaid", "clover", "mercury"]
     normalized = []
     for provider in requested:
@@ -997,7 +1000,7 @@ async def sync_econ_integrations(
     db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Sync configured read-only E-con rails into the normalized ledger."""
-    _require_role(current_user, "assistant")
+    _require_role(current_user, ECON_MIN_ROLE)
     requested = body.providers or ["plaid", "mercury"]
     providers = []
     for provider in requested:
@@ -1031,7 +1034,7 @@ async def list_econ_sync_runs(
     db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Return recent Plaid, Clover, and Mercury sync attempts for audit."""
-    _require_role(current_user, "assistant")
+    _require_role(current_user, ECON_MIN_ROLE)
     safe_limit = max(1, min(limit, 100))
     query = (
         select(EconSyncRun)
@@ -1130,7 +1133,7 @@ async def list_clover_orders(
     db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Read recent Clover orders for E-con reconciliation."""
-    _require_role(current_user, "assistant")
+    _require_role(current_user, ECON_MIN_ROLE)
     settings = get_settings()
     if not settings.CLOVER_ACCESS_TOKEN or not settings.CLOVER_MERCHANT_ID:
         raise HTTPException(status_code=503, detail="Clover merchant token is not configured")
@@ -1348,7 +1351,7 @@ async def list_ledger_entries(
     db: AsyncSession = Depends(get_db, scope="function"),
 ):
     """Return normalized E-con ledger entries for finance review."""
-    _require_role(current_user, "assistant")
+    _require_role(current_user, ECON_MIN_ROLE)
     safe_limit = max(1, min(limit, 200))
     query = select(EconLedgerEntry).order_by(desc(EconLedgerEntry.occurred_at), desc(EconLedgerEntry.created_at))
     if provider:
@@ -1387,7 +1390,7 @@ async def get_ledger_summary(
     whole, so the two endpoints cannot disagree about the same period. The
     response is a superset of what this returned before.
     """
-    _require_role(current_user, "assistant")
+    _require_role(current_user, ECON_MIN_ROLE)
     bounds = _ledger_period_bounds(period_start, period_end)
     rows = await _ledger_bucket_rows(db, bounds)
     contributions = _contractor_contribution_projection(await _ledger_contribution_rows(db, bounds))
@@ -1405,5 +1408,5 @@ async def get_payroll_tax_summary(
 
     Same aggregate, same period semantics as /ledger/summary.
     """
-    _require_role(current_user, "assistant")
+    _require_role(current_user, ECON_MIN_ROLE)
     return _ledger_tax_projection(await _ledger_bucket_rows(db, _ledger_period_bounds(period_start, period_end)))

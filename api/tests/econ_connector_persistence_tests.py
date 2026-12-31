@@ -60,6 +60,30 @@ def _connection(provider: str = "econ") -> EconConnection:
 
 
 class EconConnectorPersistenceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_finance_routes_reject_lower_roles_before_reading_data(self):
+        from types import SimpleNamespace
+
+        for role in ("assistant", "artist", "collector"):
+            for handler in (
+                econ.list_ledger_entries,
+                econ.get_ledger_summary,
+                econ.get_payroll_tax_summary,
+                econ.get_econ_integrations_status,
+                econ.get_econ_integrations_diagnostics,
+                econ.sync_econ_integrations,
+                econ.list_econ_sync_runs,
+                econ.list_clover_orders,
+            ):
+                with self.subTest(handler=handler.__name__, role=role):
+                    with self.assertRaises(HTTPException) as denied:
+                        await handler(
+                            current_user=SimpleNamespace(role=role),
+                            **({"body": None} if handler is econ.sync_econ_integrations else {}),
+                        )
+                    self.assertEqual(denied.exception.status_code, 403)
+        for role in ("admin", "founder"):
+            econ._require_role(SimpleNamespace(role=role), econ.ECON_MIN_ROLE)
+
     async def test_clover_token_payload_sanitizer_never_returns_raw_tokens(self):
         sanitized = econ._sanitize_clover_token_payload(
             {

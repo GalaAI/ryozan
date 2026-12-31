@@ -56,6 +56,26 @@ class _Db:
 
 
 class DemoOwnerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_scheduled_routes_reject_unconfigured_and_wrong_secrets(self):
+        from app.api.v1.endpoints import dashboard, scrolls
+        from app.api.v1.endpoints import demo_shop as demo_endpoint
+        from app.core.security import require_cron_secret
+
+        require_cron_secret("configured", "configured")
+        for module, handler in (
+            (dashboard, dashboard.generate_and_store_debrief),
+            (scrolls, scrolls.send_daily_scroll_reminders),
+            (demo_endpoint, demo_endpoint.reset),
+        ):
+            for expected, submitted in (("", ""), (" ", " "), (None, ""), ("configured", "wrong")):
+                with (
+                    self.subTest(route=handler.__name__, expected=expected),
+                    patch.object(module, "get_settings", return_value=SimpleNamespace(CRON_SECRET=expected)),
+                    self.assertRaises(HTTPException) as denied,
+                ):
+                    await handler(db=None, x_cron_secret=submitted)
+                self.assertEqual(denied.exception.status_code, 403)
+
     async def _ensure(self, db, **overrides):
         with patch.object(demo_account, "get_settings", return_value=_settings(**overrides)):
             return await demo_account.ensure_demo_account(db)

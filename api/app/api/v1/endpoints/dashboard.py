@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.constants.status import BookingStatus, DocStatus
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.security import ROLE_RANK, get_current_user
+from app.core.security import ROLE_RANK, get_current_user, require_cron_secret
 from app.models.booking import Booking
 from app.models.document import DocumentInstance
 from app.models.notification import Notification
@@ -890,8 +890,7 @@ async def generate_and_store_debrief(
     Requires X-Cron-Secret header for authentication.
     """
     settings = get_settings()
-    if x_cron_secret != settings.CRON_SECRET:
-        raise HTTPException(status_code=403, detail="Invalid cron secret")
+    require_cron_secret(x_cron_secret, settings.CRON_SECRET)
 
     data = await gather_debrief_data(db)
     summary = await generate_ai_summary(data, db=db)

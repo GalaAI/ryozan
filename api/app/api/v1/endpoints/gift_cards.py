@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.security import require_role
+from app.core.security import ROLE_RANK, require_role
 from app.models.booking import Booking
 from app.models.gift_card import GiftCard, GiftCardRedemption
 from app.models.user import User
@@ -358,6 +358,13 @@ async def redeem_gift_card(
     )
 
 
+def _summary_code(user: User, card: GiftCard) -> str:
+    if ROLE_RANK.get(user.role, 0) >= ROLE_RANK["admin"] or (user.role == "artist" and user.id == card.artist_id):
+        return card.code
+    code = card.code or ""
+    return f"****{code[-4:]}" if len(code) > 4 else "****"
+
+
 @router.get("/summary")
 async def get_gift_cards_summary(
     artist_id: UUID | None = None,
@@ -388,7 +395,7 @@ async def get_gift_cards_summary(
     cards = [
         {
             "id": str(row.id),
-            "code": row.code,
+            "code": _summary_code(current_user, row),
             "artist_id": str(row.artist_id),
             "status": row.status,
             "original_amount_cents": int(row.original_amount_cents or 0),

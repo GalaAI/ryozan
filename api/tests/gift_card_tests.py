@@ -103,6 +103,28 @@ def _body(artist_id):
 
 
 class GiftCardCheckoutTests(unittest.IsolatedAsyncioTestCase):
+    async def test_summary_limits_spendable_codes(self):
+        from unittest.mock import MagicMock
+
+        from app.api.v1.endpoints.gift_cards import get_gift_cards_summary
+        from app.models.gift_card import GiftCard
+
+        owner = uuid.uuid4()
+        card = GiftCard(id=uuid.uuid4(), artist_id=owner, code="ABCDEF1234", status="active")
+        db = AsyncMock()
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = [card]
+        db.execute.return_value = result
+        for role, user_id, expected in (
+            ("assistant", owner, "****1234"),
+            ("artist", uuid.uuid4(), "****1234"),
+            ("artist", owner, card.code),
+            ("admin", uuid.uuid4(), card.code),
+            ("founder", uuid.uuid4(), card.code),
+        ):
+            summary = await get_gift_cards_summary(db=db, current_user=SimpleNamespace(role=role, id=user_id))
+            self.assertEqual(summary["cards"][0]["code"], expected)
+
     async def _checkout(self, artist, body=None):
         db = _Db(artist)
         create = unittest.mock.Mock(
