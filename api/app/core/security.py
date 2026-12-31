@@ -66,6 +66,16 @@ def _bcrypt_bytes(password: str) -> bytes:
     return password.encode("utf-8")[:BCRYPT_MAX_BYTES]
 
 
+PASSWORD_SETUP_REQUIRED_HASH = "!setup-required"
+# Retained only to recognize hashes written by older installations.
+LEGACY_SETUP_PASSWORD = "tattoo"
+
+
+def require_cron_secret(submitted: str, expected: str | None) -> None:
+    if not expected or not expected.strip() or not secrets.compare_digest(submitted.encode(), expected.encode()):
+        raise HTTPException(status_code=403, detail="Invalid cron secret")
+
+
 def verify_password(plain: str, hashed: str) -> bool:
     try:
         return bcrypt.checkpw(_bcrypt_bytes(plain), (hashed or "").encode("utf-8"))

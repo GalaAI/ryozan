@@ -480,26 +480,36 @@ async def _run_startup_seeds() -> None:
             """)
 
         async def password_hashes_and_quests() -> None:
-            # ── Fix broken password hashes (permanent safety net) ──
-            # Detects hashes that aren't valid bcrypt (60 chars, $2b$ or $2a$ prefix)
-            # and resets them to a known default so users can log in and change password.
             import os as _os
 
-            import bcrypt as _bcrypt
+            from app.core.security import LEGACY_SETUP_PASSWORD, PASSWORD_SETUP_REQUIRED_HASH, verify_password
 
-            _default_pw = _bcrypt.hashpw(b"tattoo", _bcrypt.gensalt()).decode()
-            fixed = await conn.execute(
+            await conn.execute(
                 """
                 UPDATE ryozan_users
                 SET password_hash = $1, must_reset_password = TRUE,
                     password_state = 'setup_required', password_changed_at = now(), password_change_method = 'setup'
-                WHERE length(password_hash) != 60
-                   OR (password_hash NOT LIKE '$2b$%' AND password_hash NOT LIKE '$2a$%')
-            """,
-                _default_pw,
+                WHERE password_hash IS DISTINCT FROM $1
+                  AND (password_hash IS NULL OR password_hash !~ '^[$]2[aby][$](0[4-9]|[12][0-9]|3[01])[$][./A-Za-z0-9]{53}$')
+                """,
+                PASSWORD_SETUP_REQUIRED_HASH,
             )
-            if fixed and fixed != "UPDATE 0":
-                print(f"[Ryozan] Fixed broken password hashes: {fixed}")
+            pending = await conn.fetch(
+                "SELECT id, password_hash FROM ryozan_users WHERE must_reset_password AND password_hash LIKE '$2%'"
+            )
+            for row in pending:
+                if await asyncio.to_thread(verify_password, LEGACY_SETUP_PASSWORD, row["password_hash"]):
+                    await conn.execute(
+                        """
+                        UPDATE ryozan_users
+                        SET password_hash = $1, password_state = 'setup_required',
+                            password_changed_at = now(), password_change_method = 'setup'
+                        WHERE id = $2 AND must_reset_password AND password_hash = $3
+                        """,
+                        PASSWORD_SETUP_REQUIRED_HASH,
+                        row["id"],
+                        row["password_hash"],
+                    )
 
             # ── One-time staff password reset (triggered by RESET_ALL_PASSWORDS env var) ──
             if _os.environ.get("RESET_ALL_PASSWORDS") == "1":
@@ -510,7 +520,7 @@ async def _run_startup_seeds() -> None:
                         password_state = 'setup_required', password_changed_at = now(), password_change_method = 'setup'
                     WHERE role IN ('artist', 'admin', 'founder', 'assistant')
                 """,
-                    _default_pw,
+                    PASSWORD_SETUP_REQUIRED_HASH,
                 )
                 print(f"[Ryozan] RESET STAFF PASSWORDS: {reset_result} (remove RESET_ALL_PASSWORDS env var now)")
 

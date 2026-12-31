@@ -27,9 +27,6 @@ So authentication comes first:
    candidate and returns the row whose hash actually verifies. If a duplicate
    pair holds one live password and one placeholder, the live one wins by
    definition.
-   If every candidate is an unclaimed artist (`must_reset_password=True`),
-   the documented first-login credential is accepted. A mixed duplicate set
-   can never enter through that fallback.
 2. When no password is in play (Google sign-in, forgot-password, registration
    conflict checks), candidates are ranked by how usable the account is:
      a. has `google_id`            — can authenticate via Google
@@ -55,7 +52,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
-from app.core.security import password_hash_fingerprint, verify_password
+from app.core.security import LEGACY_SETUP_PASSWORD, password_hash_fingerprint, verify_password
 from app.models.user import User, UserIdentityAlias, normalize_email
 
 logger = logging.getLogger(__name__)
@@ -63,11 +60,6 @@ logger = logging.getLogger(__name__)
 # Rows created by SMS/WhatsApp intake carry literal placeholder strings rather
 # than a bcrypt hash. bcrypt hashes always start with the "$2" version marker.
 _BCRYPT_PREFIX = "$2"
-
-# Invited artists retain must_reset_password=True until they claim the account.
-# This temporary credential is intentionally narrow: it is never accepted for
-# an established account, a non-artist, or a mixed duplicate set.
-FIRST_LOGIN_ARTIST_PASSWORD = "tattoo"
 
 # Sorts after every real timestamp, so a row with no created_at never wins the
 # tie-break by accident.
@@ -150,7 +142,12 @@ async def authenticate_by_email(db: AsyncSession, email: str, password: str) -> 
     if not users:
         return None
     _warn_on_duplicates(email, users)
-    ranked = rank_candidates(users)
+    # Also protect pending accounts before startup cleanup completes or if it fails.
+    ranked = [
+        user for user in rank_candidates(users) if not (user.must_reset_password and password == LEGACY_SETUP_PASSWORD)
+    ]
+    if not ranked:
+        return None
     for user in ranked:
         if verify_password(password, user.password_hash):
             return user
@@ -184,7 +181,4 @@ async def authenticate_by_email(db: AsyncSession, email: str, password: str) -> 
             ):
                 return user
 
-    first_login_only = all(user.role == "artist" and user.must_reset_password for user in users)
-    if first_login_only and secrets.compare_digest(password, FIRST_LOGIN_ARTIST_PASSWORD):
-        return ranked[0]
     return None

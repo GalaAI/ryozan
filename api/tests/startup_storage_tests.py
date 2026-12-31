@@ -68,6 +68,9 @@ class _FakeConn:
     async def execute(self, *_args, **_kwargs):
         return MagicMock(rowcount=0)
 
+    async def fetch(self, *_args, **_kwargs):
+        return []
+
     async def fetchval(self, *_args, **_kwargs):
         return 7
 

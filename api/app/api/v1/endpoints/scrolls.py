@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.security import get_current_user, require_role
+from app.core.security import get_current_user, require_cron_secret, require_role
 from app.models.document import DocumentInstance
 from app.models.notification import Notification
 from app.models.scroll_category import ScrollCategory
@@ -825,8 +825,7 @@ async def send_daily_scroll_reminders(
     and still have no signed Artist Scroll on file.
     """
     settings = get_settings()
-    if x_cron_secret != settings.CRON_SECRET:
-        raise HTTPException(status_code=403, detail="Invalid cron secret")
+    require_cron_secret(x_cron_secret, settings.CRON_SECRET)
 
     artists_result = await db.execute(select(User).where(User.role.in_(("artist", "admin", "founder"))))
     artists = artists_result.scalars().all()

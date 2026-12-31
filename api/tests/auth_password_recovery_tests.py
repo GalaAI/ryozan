@@ -272,22 +272,21 @@ class ArtistFirstLoginTests(unittest.TestCase):
     def tearDown(self):
         limiter.reset()
 
-    def test_unclaimed_artist_can_use_the_temporary_password(self):
-        artist = _make_user(
-            password="unpublished-random-value",
-            role="artist",
-            must_reset_password=True,
-        )
+    def test_pending_artist_rejects_shared_password_and_setup_marker(self):
+        from app.core.security import PASSWORD_SETUP_REQUIRED_HASH, hash_password
+
+        artist = _make_user(role="artist", must_reset_password=True)
         client = TestClient(_build_app(_UserSession(artist)))
-
-        response = client.post(
-            "/auth/login",
-            json={"email": artist.email, "password": "tattoo"},
-            headers={"X-Forwarded-For": "203.0.113.43"},
-        )
-
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertIn("access_token", response.json())
+        for index, stored in enumerate((artist.password_hash, hash_password("tattoo"), PASSWORD_SETUP_REQUIRED_HASH)):
+            artist.password_hash = stored
+            for attempt in ("tattoo", PASSWORD_SETUP_REQUIRED_HASH):
+                with self.subTest(case=index, attempt=attempt):
+                    response = client.post(
+                        "/auth/login",
+                        json={"email": artist.email, "password": attempt},
+                        headers={"X-Forwarded-For": f"203.0.113.{60 + index}"},
+                    )
+                    self.assertEqual(response.status_code, 401, response.text)
 
     def test_established_artist_does_not_accept_the_temporary_password(self):
         artist = _make_user(
