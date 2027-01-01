@@ -49,6 +49,7 @@ export type DesktopPortalIntent =
   | { kind: 'booking.schedule'; bookingId: string; slot: Pick<BookingScheduleSuggestion, 'date' | 'time' | 'duration_minutes'> }
   | { kind: 'booking.create'; booking: Pick<Parameters<Api['bookings']['staffCreate']>[0], 'guest_name' | 'guest_email' | 'guest_phone' | 'description' | 'placement'> }
   | { kind: 'agent.chat'; agentId: DesktopAgentId; message: string; history?: GalaChatHistoryMessage[]; conversationId?: string }
+  | { kind: 'agent.remember'; agentId: DesktopAgentId; turns: GalaChatHistoryMessage[] }
   | { kind: 'client.send'; conversationId: string; message: string }
   | { kind: 'gallery.upload'; file: File }
   | { kind: 'profile.update'; changes: DesktopArtistProfileChanges }
@@ -62,6 +63,7 @@ export type DesktopIntentReceipt =
   | { kind: 'booking.schedule'; result: Booking }
   | { kind: 'booking.create'; result: Booking }
   | { kind: 'agent.chat'; result: GalaChatResponse }
+  | { kind: 'agent.remember'; result: Awaited<ReturnType<Api['gala']['closeSession']>> }
   | { kind: 'client.send'; result: ConversationMessage }
   | { kind: 'gallery.upload'; result: ArtistDetail }
   | { kind: 'artifact.action'; result: ArtifactActionResponse }
@@ -78,7 +80,7 @@ export interface DesktopPortalClients {
   artists: Pick<Api['artists'], 'list' | 'get' | 'uploadGalleryImage' | 'updateProfile' | 'uploadAvatar' | 'removeGalleryImage'>
   club: Pick<Api['club'], 'listPosts'>
   quests: Pick<Api['quests'], 'list'>
-  gala: Pick<Api['gala'], 'chat'>
+  gala: Pick<Api['gala'], 'chat' | 'closeSession'>
   responseTemplates: Pick<Api['responseTemplates'], 'list'>
 }
 
@@ -370,6 +372,11 @@ export function createDesktopPortalApi(injected?: DesktopPortalClients) {
           history: intent.history,
           context,
         })
+        return { kind: intent.kind, result }
+      }
+      case 'agent.remember': {
+        if (!desktopAgentAllowed(user.role, intent.agentId)) throw new Error('This agent is unavailable for your account role.')
+        const result = await api.gala.closeSession({ agent_id: intent.agentId, turns: intent.turns, memory_consent: true })
         return { kind: intent.kind, result }
       }
       case 'artifact.action': {

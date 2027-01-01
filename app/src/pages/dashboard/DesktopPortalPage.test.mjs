@@ -32,6 +32,7 @@ function page(query, role = 'founder', { evolution = true } = {}) {
     useMemo: fn => fn(),
     useCallback: fn => fn,
     useEffect: () => {},
+    useLayoutEffect: fn => { fn() },
   }
   const empty = { status: 'empty', data: null, error: null }
   const exports = {}
@@ -213,4 +214,10 @@ test('every signed-in role reaches Hub Connections, collector included; deposits
   const collector = page('portal=hub', 'collector')
   assert.equal(collector.render().props.actions.map(action => action.id).join(','), 'connections,conversations')
   assert.equal(find(page('portal=hub&workflow=deposits', 'collector').render(), 'ArtistDepositActivity'), undefined)
+})
+
+test('each account opens with its own front agent', () => {
+  for (const [role, agent] of [['founder', 'gala'], ['admin', 'spyder'], ['artist', 'spyder'], ['assistant', 'spyder'], ['collector', 'bella']]) {
+    assert.equal(page('portal=home', role).render().props.agentId, agent, role)
+  }
 })

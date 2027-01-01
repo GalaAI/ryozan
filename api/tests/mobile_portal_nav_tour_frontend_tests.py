@@ -90,7 +90,7 @@ class MobilePortalNavTourFrontendTests(unittest.TestCase):
         self.assertNotIn("const canUsePortalAi = isFounderOrAdmin", self.portal)
         self.assertIn("const homeAgent = isCollector", self.portal)
         # Legacy ids stay routable; the visible names are the Bandits.
-        self.assertIn("id: 'smoku', name: 'Rochishin', role: 'Tattoo guide'", self.portal)
+        self.assertIn("id: 'bella', name: 'Ensei', role: 'Front desk'", self.portal)
         self.assertIn("\n    : isFounderOrAdmin\n      ? {", self.portal)
         self.assertIn("id: 'gala', name: 'Gala', role: 'Orchestrator'", self.portal)
         self.assertIn("id: 'spyder', name: 'Sōkō', role: 'Operator · back of house'", self.portal)

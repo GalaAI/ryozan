@@ -330,6 +330,9 @@ class Settings(BaseSettings):
     STUDIO_STORY: str = ""
     # Opening hours as free text, one line per row (e.g. "Tue-Sat 11am-7pm").
     STUDIO_HOURS: str = ""
+    # What the in-app agents may answer from: policies, FAQ, aftercare. Free text;
+    # a line starting with "## " begins a new topic. Clients can be told all of it.
+    STUDIO_KNOWLEDGE: str = ""
     # Image URLs (https:// or a site path such as /media/front.jpg).
     STUDIO_HERO_IMAGE_URL: str = ""
     STUDIO_GALLERY_IMAGE_URLS: str = ""  # comma-separated

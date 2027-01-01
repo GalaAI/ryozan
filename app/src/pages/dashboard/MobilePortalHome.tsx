@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { isValidElement, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useGSAP } from '@gsap/react'
 import { gsap } from 'gsap'
@@ -58,6 +58,18 @@ type HubWorkflowKind = 'flash' | 'merch' | 'gallery' | 'pos' | 'connections' | '
 type ClubWorkflowKind = 'loot' | 'campaign' | 'content'
 type PortalWorkflowKind = HubWorkflowKind | ClubWorkflowKind
 type AgentSessionKind = 'agent' | 'booky' | 'hub'
+
+/** What was said on a chat line, for the agent's memory. An agent's reply is drawn as a component. */
+function conversationTurn(line: ChatLine): { role: 'user' | 'assistant'; content: string }[] {
+  if (line.id.endsWith('-opener') || line.id.includes('-error-')) return []
+  const body = line.body
+  const content = typeof body === 'string'
+    ? body
+    : isValidElement<{ response: GalaChatResponse }>(body) && body.type === GalaStructuredReply
+      ? body.props.response.response
+      : ''
+  return content.trim() ? [{ role: line.from === 'agent' ? 'assistant' : 'user', content }] : []
+}
 
 interface AgentSessionSnapshot {
   agentId: string
@@ -2523,6 +2535,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
   const agentChatRequestRef = useRef(0)
   const pendingAgentUploadsRef = useRef<Record<string, PendingAgentUpload[]>>({})
   const activeAgentSessionRef = useRef<AgentSessionSnapshot | null>(null)
+  const summarizedSessionRef = useRef<ChatLine[] | null>(null)
   const handledArtistScrollRouteRef = useRef<string | null>(null)
   const handledConnectionsRouteRef = useRef<string | null>(null)
   const handledDepositsRouteRef = useRef<string | null>(null)
@@ -3525,7 +3538,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
 
   const homeAgent = isCollector
     ? {
-        id: 'smoku', name: 'Rochishin', role: 'Tattoo guide', accent: '#8FB89A', bloom: '143,184,154', glyph: '◉' as ReactNode,
+        id: 'bella', name: 'Ensei', role: 'Front desk', accent: 'var(--accent-coral)', bloom: '217,87,60', glyph: '✧' as ReactNode,
         opener: nextBooking ? `Your next appointment is ${formatWhen(nextBooking)}. Ask me what to bring or what happens next.` : 'Your account is open. Ask me about tattoo styles, booking preparation, aftercare, or what happens next.',
         suggestion: 'What should I know before my appointment?',
       }
@@ -3690,13 +3703,7 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
     setAgentChatWorking(false)
 
     const turns = snapshot.lines
-      .filter((line): line is ChatLine & { body: string } => (
-        typeof line.body === 'string' && !line.id.endsWith('-opener')
-      ))
-      .map((line) => ({
-        role: line.from === 'agent' ? 'assistant' as const : 'user' as const,
-        content: line.body,
-      }))
+      .flatMap(conversationTurn)
     const hasUserTurn = turns.some((turn) => turn.role === 'user')
 
     const clearSnapshot = () => {
@@ -3719,17 +3726,20 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
       return
     }
 
+    // Staff chats are studio work, so the agent keeps a short summary for next time. A
+    // client's chat is kept only when they ask an agent to remember something.
+    if (isCollector || summarizedSessionRef.current === snapshot.lines) return
     void galaApi.closeSession({
       agent_id: snapshot.agentId,
       turns,
       context: snapshot.context,
-      memory_consent: false,
+      memory_consent: true,
     }).then((result) => {
-      if (result.compacted) clearSnapshot()
+      if (result.compacted) summarizedSessionRef.current = snapshot.lines
     }).catch(() => {
-      // Keep the local snapshot recoverable when compaction cannot be proven.
+      // The chat stays on screen, and closing it again retries the summary.
     })
-  }, [agentChatOpen])
+  }, [agentChatOpen, isCollector])
 
   const finalizeAgentChatClose = useCallback(() => {
     agentPanelTimelineRef.current = null
@@ -4308,9 +4318,8 @@ export default function MobilePortalHome({ role, bookings, unreadCount, loading,
       const response = await galaApi.chat({
         message: messageWithUploads,
         history: currentLines
-          .filter((line): line is ChatLine & { body: string } => typeof line.body === 'string')
-          .slice(-20)
-          .map((line) => ({ role: line.from === 'agent' ? 'assistant' as const : 'user' as const, content: line.body })),
+          .flatMap(conversationTurn)
+          .slice(-20),
         context: artistScrollWorkflowActive ? {
           agent_id: 'spyder',
           hub_workflow: 'artist-scroll',

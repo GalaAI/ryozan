@@ -41,7 +41,7 @@ interface NexusToolbarRegisterDetail {
 
 interface GalaComposeRequest {
   id: number
-  agentId?: 'gala' | 'xar'
+  agentId?: 'xar'
   message: string
 }
 
@@ -704,7 +704,7 @@ export default function DashboardLayout() {
         setGalaPanelCollapsed(false)
         setGalaComposeRequest({
           id: galaComposeRequestId.current,
-          agentId: detail?.agentId === 'xar' ? 'xar' : 'gala',
+          agentId: detail?.agentId === 'xar' ? 'xar' : undefined,
           message: detail?.message || 'Help me operate the current dashboard workflow. Keep context from prior pages, stay scoped to the active app, and ask for missing details before suggesting write actions.',
         })
       }
