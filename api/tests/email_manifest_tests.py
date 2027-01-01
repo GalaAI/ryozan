@@ -120,6 +120,63 @@ class EmailManifestTests(unittest.TestCase):
         self.assertEqual(rows["twilio-whatsapp"].state, "configured")
         self.assertFalse(rows["twilio-whatsapp"].selected_by_policy)
 
+    def test_manifest_requires_the_exact_installation_tenant_and_founder_before_reads(self):
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+        from uuid import uuid4
+
+        from fastapi import HTTPException
+
+        from app.api.v1.endpoints import email_log
+
+        install, owner, other = uuid4(), uuid4(), uuid4()
+        settings = email_log.get_settings().model_copy()
+        settings.STUDIO_NAME = "Shared display name"
+        user = SimpleNamespace(id=owner, role="founder")
+        rows = MagicMock()
+        rows.all.return_value = []
+        rows.scalars.return_value.all.return_value = []
+        db = SimpleNamespace(execute=AsyncMock(return_value=rows))
+
+        async def check():
+            for tenant in ("bttco", "omnitek", "ipartyboy"):
+                grant = f"{tenant}:{install}:{owner}"
+                for scope, installation, binding, role in [
+                    ("", install, grant, "founder"),
+                    ("unknown", install, f"unknown:{install}:{owner}", "founder"),
+                    (tenant, None, grant, "founder"),
+                    (tenant, "invalid", f"{tenant}:invalid:{owner}", "founder"),
+                    (tenant, install, "", "founder"),
+                    (tenant, install, grant + ":extra", "founder"),
+                    (tenant, install, f"{tenant}:{other}:{owner}", "founder"),
+                    (tenant, install, f"{tenant}:{install}:{other}", "founder"),
+                    (tenant, install, grant, "owner"),
+                    (tenant, install, grant, "collector"),
+                    *((tenant, install, f"{foreign}:{install}:{owner}", "founder")
+                      for foreign in ("bttco", "omnitek", "ipartyboy") if foreign != tenant),
+                ]:
+                    settings.COURIER_TENANT_ID = scope
+                    settings.COURIER_INSTALLATION_ID = str(installation or "")
+                    settings.COURIER_EXPORT_GRANT = binding
+                    user.role = role
+                    with self.assertRaises(HTTPException) as denied:
+                        await email_log.email_messaging_manifest(90, user, db)
+                    self.assertEqual(denied.exception.status_code, 403)
+                    db.execute.assert_not_called()
+
+                settings.COURIER_TENANT_ID = tenant
+                settings.COURIER_INSTALLATION_ID = str(install)
+                settings.COURIER_EXPORT_GRANT = grant
+                user.role = "founder"
+                result = await email_log.email_messaging_manifest(90, user, db)
+                self.assertEqual(result.tenant_id, tenant)
+                self.assertEqual(result.tenant_name, settings.STUDIO_NAME)
+                self.assertEqual(db.execute.await_count, 2)
+                db.execute.reset_mock()
+
+        with patch.object(email_log, "get_settings", return_value=settings):
+            asyncio.run(check())
+
     def test_mcp_tool_returns_structured_manifest_without_write(self):
         payload = {"version": "1.0", "tenant_id": "bttco", "email_types": []}
 

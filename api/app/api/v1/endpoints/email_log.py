@@ -15,7 +15,7 @@ import json
 import logging
 import re
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Literal, get_args
 from uuid import UUID
 
 import httpx
@@ -450,9 +450,12 @@ class MessagingBoundary(BaseModel):
     note: str
 
 
+CourierTenant = Literal["bttco", "omnitek", "ipartyboy"]
+
+
 class MessagingManifestResponse(BaseModel):
     version: Literal["1.0"]
-    tenant_id: Literal["bttco"]
+    tenant_id: CourierTenant
     tenant_name: str
     observed_at: datetime
     receipt_window_days: int
@@ -891,6 +894,24 @@ async def email_messaging_manifest(
 ):
     """Founder-only tenant projection for Ark Courier and Email Foundry."""
     _require_founder(current_user)
+    # This database belongs to one installation. Neither request parameters nor
+    # a studio display name can establish authority over its complete inventory.
+    settings = get_settings()
+    tenant = settings.COURIER_TENANT_ID
+    try:
+        installation = UUID(settings.COURIER_INSTALLATION_ID)
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=403, detail="Installation scope required") from None
+    founder = getattr(current_user, "id", None)
+    if (
+        tenant not in get_args(CourierTenant)
+        or not installation.int
+        or str(installation) != settings.COURIER_INSTALLATION_ID
+        or not isinstance(founder, UUID)
+        or not founder.int
+        or f"{tenant}:{installation}:{founder}" != settings.COURIER_EXPORT_GRANT
+    ):
+        raise HTTPException(status_code=403, detail="Installation scope required")
 
     observed_at = datetime.now(UTC)
     since = observed_at - timedelta(days=days)
@@ -928,8 +949,8 @@ async def email_messaging_manifest(
 
     return MessagingManifestResponse(
         version="1.0",
-        tenant_id="bttco",
-        tenant_name=get_settings().STUDIO_NAME,
+        tenant_id=tenant,
+        tenant_name=settings.STUDIO_NAME,
         observed_at=observed_at,
         receipt_window_days=days,
         foundry_source_sha256=foundry_source_sha256(),

@@ -235,6 +235,12 @@ class Settings(BaseSettings):
     # Studio identity printed on client email, SMS and PDF output. The postal
     # address is env-only: a deployment sets its own, and nothing prints when blank.
     STUDIO_NAME: str = "Ryozan Studio"
+
+    # Single-studio database. An independent server-side export grant must match
+    # tenant:installation-uuid:founder-uuid exactly. Empty disables the export.
+    COURIER_TENANT_ID: str = ""
+    COURIER_INSTALLATION_ID: str = ""
+    COURIER_EXPORT_GRANT: str = ""
     # Prefix on newly issued gift card codes (PREFIX-XXXX-XXXX-XXXX). Codes already
     # issued under another prefix keep redeeming: redemption matches the stored code.
     GIFT_CARD_CODE_PREFIX: str = "GC"
